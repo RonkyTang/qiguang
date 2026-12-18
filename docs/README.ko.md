@@ -1,0 +1,168 @@
+<div align="center">
+
+# 栖光 · Qiguang
+
+**회전하고, 대화하고, 일상이 살아 숨 쉬는 3D 스마트홈 시뮬레이터**
+
+실감 나는 WebGL 2 3D 주택, 10개 조명 회로와 3개 커튼, 실시간 날씨·낮밤 변화, 로컬 **SenseVoice INT8** 중국어 음성 비서, 자율적으로 생활하는 거주자, 그리고 고양이 「灿灿」을 하나의 브라우저 화면에 담았습니다.
+
+[![License](https://img.shields.io/badge/License-Apache_2.0-7c6cf0?style=flat-square)](../LICENSE)
+[![Docker](https://img.shields.io/badge/Docker-Full_Featured-2496ed?style=flat-square&logo=docker&logoColor=white)](#원클릭-실행-전체-기능-docker-버전)
+[![WebGL 2](https://img.shields.io/badge/Render-WebGL_2-967afa?style=flat-square)](#핵심-기능)
+[![ASR](https://img.shields.io/badge/Voice-SenseVoice_INT8_Local-58b89a?style=flat-square)](#음성-명령-예시)
+
+[简体中文](../README.md) · [English](README.en.md) · [日本語](README.ja.md) · **한국어** · [Français](README.fr.md)
+
+<br>
+
+![栖光 3D 주택 개요](screenshots/overview.jpg)
+
+</div>
+
+> **안내**: 본 프로젝트는 로컬 스마트홈 시뮬레이터이며 실제 가전 기기를 제어하지 않습니다. 모든 기기 상태, 거주자 일상, 고양이 행동은 로컬에서 시뮬레이션됩니다. 공개된 3D 에셋은 작성자의 창작물이며 실제 사용자의 사진·영상·녹음 파일은 포함되어 있지 않습니다.
+
+---
+
+## 원클릭 실행 (전체 기능 Docker 버전)
+
+로컬 음성 인식을 포함한 **모든 기능을 별도 설정 없이 바로 사용할 수 있도록 Docker 실행 방식만 지원**합니다. WebGL 2 3D 공간, 조명·커튼 애니메이션, 거주자 및 고양이 상호작용, 날씨 연동, 그리고 컨테이너에 상주 예열되는 **SenseVoice INT8 로컬 오프라인 중국어 음성 인식**이 함께 실행됩니다.
+
+### 사전 요구 사항
+
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) (macOS / Windows) 또는 Docker Engine + Compose v2 (Linux)만 설치하면 됩니다. Node.js 등 추가 설치는 필요하지 않습니다.
+
+### 실행 방법
+
+**macOS / Linux:**
+
+```sh
+git clone https://github.com/RonkyTang/qiguang.git
+cd qiguang
+./start.sh
+```
+
+**Windows:**
+
+```bat
+git clone https://github.com/RonkyTang/qiguang.git
+cd qiguang
+start.bat
+```
+
+> Windows에서는 파일 탐색기에서 `start.bat`을 더블 클릭하여 바로 실행할 수도 있습니다.
+
+스크립트가 Docker 환경을 확인한 뒤 `web`과 `asr` 컨테이너를 빌드·실행하고, 헬스체크가 완료되면 브라우저에서 **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)** 을 자동으로 엽니다.
+
+<details>
+<summary>관리 명령어 및 커스텀 모델 미러 설정</summary>
+
+| 작업 | macOS / Linux | Windows |
+| --- | --- | --- |
+| 실행 후 브라우저 열기 | `./start.sh` | `start.bat` |
+| 브라우저를 열지 않고 실행 | `./start.sh --no-open` | `start.bat --no-open` |
+| 컨테이너 상태 확인 | `./start.sh status` | `start.bat status` |
+| 실시간 로그 보기 | `./start.sh logs` | `start.bat logs` |
+| 서비스 재시작 | `./start.sh restart` | `start.bat restart` |
+| 중지 및 컨테이너 정리 | `./start.sh stop` | `start.bat stop` |
+
+- **최초 빌드**: Hugging Face에서 약 **229 MB**의 SenseVoice INT8 모델을 다운로드하고 **SHA-256 무결성 검증**을 수행합니다. 이후에는 Docker 레이어 캐시가 사용되어 몇 초 만에 시작됩니다.
+- **커스텀 미러 사용**:
+  ```sh
+  ./start.sh --mirror "https://your-mirror.example/model.int8.onnx"
+  ```
+  또는 `SENSEVOICE_MODEL_URL` 환경 변수를 지정하세요(고정 버전의 SHA-256과 일치해야 함).
+- **보안 설계**: `asr` 컨테이너는 내부 격리 네트워크(`internal: true`)에서 상주 CPU 추론을 수행하며 외부 포트를 열지 않습니다. 두 컨테이너 모두 읽기 전용 파일시스템으로 실행되며, `web`은 `127.0.0.1:8756`에만 바인딩됩니다.
+
+</details>
+
+---
+
+## 핵심 기능
+
+### 1. 전체 화면 3D 주택과 실시간 반사
+
+- **자유로운 시점 제어**: 드래그/터치 회전, 휠/핀치 확대·축소, `Shift + 드래그` 이동, 자동 회전, 더블 클릭 초기화 및 키보드 조작 지원.
+- **다양한 시점**: 단면 절개 전체 조감도, **8개 실내 1인칭 시점**(현관, 주방, 거실/식당, 발코니, 식사 공간, 욕실, 작은방, 안방) 및 클릭으로 이동하는 **2D 평면도**.
+- **실시간 반사 및 날씨·낮밤 동기화**: 실내 바닥·거울 반사를 지원하며, 도시 위치 기반으로 일출·일몰, 구름, 비/눈 및 실내 자연 채광이 자동 연동됩니다.
+
+![전체 화면 3D 뷰](screenshots/immersive.jpg)
+
+### 2. 10개 조명, 3개 커튼 및 가전 제어
+
+- **세밀한 조명 제어**: 10개 조명(거실/안방 간접등, 거실 펜던트, 방별 천장등, 주방/욕실/현관 매입등, 화장대 거울등, 발코니등)을 개별·방별·전체로 조절할 수 있습니다.
+- **물리 커튼 애니메이션**: 거실, 안방, 작은방의 리넨 커튼이 자연광 감쇠와 함께 부드럽게 개폐됩니다.
+- **완벽한 시뮬레이션 도구**: 거실 에어컨(16–30°C), 로컬 합성 배경 음악, 집주인/손님 권한 전환, 장애 시뮬레이션, 자동 데모, 실행 기록 스냅샷 되돌아보기 및 JSON 내보내기 지원.
+
+![기기 제어 패널](screenshots/controls.png)
+
+![방별 커튼 제어](screenshots/curtains.jpg)
+
+### 3. 자율 생활 거주자와 고양이 「灿灿」
+
+- **직접 걸어가 조작하는 거주자**: 기본 「인물 실행」 모드에서는 조명이나 커튼 명령을 받으면 거주자가 장애물을 피해 벽면 스위치나 창가로 직접 걸어가 조작합니다. 어머니 방(작은방)에 들어가기 전에는 꼭 문을 두드리고 응답을 기다립니다.
+- **10가지 자율 일상**: 물 마시기, 취침, 소파 낮잠, TV 시청, 청소, 灿灿과 놀기, 컴퓨터 사용, 식사, 빨래, 거울 정리 등을 시간대에 맞춰 스스로 수행합니다.
+- **고양이 「灿灿」과 협동 이스터에그**: 허용된 공간을 산책하거나 전력 질주·점프하고, 낮잠·배 보이기·털실 공놀이를 하며 좁은 통로에서는 길을 비켜 줍니다. 클릭하면 쓰다듬기·하이파이브·고양이 낚싯대 상호작용이 가능하며, 전체 조명/커튼 조작 시 거주자와의 협동 이스터에그가 발동됩니다.
+
+![거주자와 고양이 상호작용](screenshots/interaction.jpg)
+
+---
+
+## 음성 명령 예시
+
+우측 하단의 **빛나는 오브**를 클릭하고 중국어(표준어)로 말하면 말을 마친 뒤 자동 전송됩니다. 옆의 키보드 버튼으로 텍스트 입력 및 기록 확인도 가능합니다.
+
+| 상황 | 중국어 명령 예시 | 의미 |
+| --- | --- | --- |
+| **되묻기 및 보완** | `把灯打开` → `次卧` / `打开窗帘` → `主卧` | 불 켜줘 → 작은방 / 커튼 열어줘 → 안방 |
+| **지시어 및 미세 조절** | `主卧顶灯调到50%` → `再暗一点` → `关掉它` | 안방 천장등 50% → 조금 더 어둡게 → 꺼줘 |
+| **개별 및 전체 조명** | `打开客厅吊灯` · `客餐厅灯带调到40%` · `关闭所有灯` | 거실 펜던트 켜기 · 간접등 40% · 모든 불 끄기 |
+| **커튼 제어** | `拉上客厅窗帘` · `关闭主卧窗帘` · `打开所有窗帘` | 거실 커튼 닫기 · 안방 커튼 닫기 · 모든 커튼 열기 |
+| **에어컨 및 음악** | `把空调调到二十六度` · `播放轻音乐` · `暂停音乐` | 에어컨 26°C · 음악 재생 · 일시 정지 |
+| **상태 조회 및 거부** | `看看哪些灯亮着` · `查看窗帘状态` · `别关客厅灯` · `取消` | 켜진 등 확인 · 커튼 상태 확인 · 부정문 차단 · 취소 |
+
+---
+
+## 개발자 참고
+
+<details>
+<summary>디렉터리 구조 및 소스 빌드 / 테스트 안내</summary>
+
+```text
+qiguang/
+├── start.sh / start.bat       # Docker 원클릭 실행 스크립트
+├── compose.yaml / Dockerfile  # 컨테이너 구성 및 Web 게이트웨이 이미지
+├── src/                       # 프런트엔드 소스 (npm 의존성 없음)
+│   ├── shell.html             # HTML 셸 및 CSP
+│   ├── app/                   # 규칙 엔진, 상태 머신, 앱 컨트롤러, 어시스턴트, 날씨
+│   ├── scene/                 # WebGL 2 렌더링, 광학/오디오, 커튼, 평면도
+│   ├── resident/              # 거주자 모델, 내비게이션, 작업 큐, 일상, 추적 카메라
+│   ├── cat/                   # 灿灿 모델, 거리장 보행, 생활 AI, 오디오 합성
+│   ├── speech/                # 음성 컨트롤러 및 ASR 어댑터
+│   └── styles/                # 스타일시트
+├── assets/                    # 압축 3D 메시(model.gz), 아이콘 스프라이트, 텍스처
+├── baker/                     # 오프라인 C++17 지오메트리/라이트맵 베이커
+├── server/                    # Web / ASR 게이트웨이(serve.cjs)
+├── scripts/                   # 단일 HTML 번들러(build.cjs)
+├── dist/                      # 빌드 결과물(栖光-实景住宅.html)
+├── voice/                     # SenseVoice INT8 서비스, OpenCC 변환, 음성 라우트
+├── tests/                     # 14개 유닛 테스트 + browser/ E2E 테스트
+└── docs/                      # 다국어 README 및 스크린샷
+```
+
+Node.js 18+ 환경에서 별도 설치 없이 실행할 수 있습니다:
+
+```sh
+npm test            # 14개 전체 유닛 테스트 실행
+npm run build       # dist/栖光-实景住宅.html 다시 빌드
+./start.sh          # Docker 재빌드 및 전체 기능 검증
+```
+
+</details>
+
+---
+
+## 개인정보, 라이선스 및 서드파티
+
+- **개인정보**: 음성 인식은 로컬 Docker 컨테이너 메모리에서만 처리되며 외부 전송이나 녹음 저장을 하지 않습니다. 온라인 날씨 조회 시에만 [Open-Meteo](https://open-meteo.com/) 및 [BigDataCloud](https://www.bigdatacloud.com/)에 소수점 둘째 자리로 반올림된 좌표를 전송합니다.
+- **라이선스**: 메인 프로젝트는 **Apache License 2.0** ([`LICENSE`](../LICENSE))을 따릅니다. SenseVoice, sherpa-onnx, OpenCC, Vosk 및 아이콘은 각 디렉터리의 라이선스와 [`LICENSE-icons.txt`](../LICENSE-icons.txt)의 적용을 받습니다.
+- **기여 안내**: [`CONTRIBUTING.md`](../CONTRIBUTING.md)를 참고해 주세요.

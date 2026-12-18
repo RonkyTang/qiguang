@@ -1,9 +1,7 @@
 // node work/live/cat-route-test.cjs — free departures, not the timed tour.
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { readBuffer: read } = require('./paths.cjs');
 const { gunzipSync } = require('node:zlib');
-const read = (name) => readFileSync(join(__dirname, name));
 const createCatWalk = new Function(read('cat-walk.js') + '\nreturn createCatWalk;')();
 const rng = (seed) => () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32;
 const free = (random) => createCatWalk(random, { free: true });

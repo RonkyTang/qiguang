@@ -1,51 +1,84 @@
-const fs = require('fs'),
-  get = (path) => fs.readFileSync(path, 'utf8');
-const sprite = get('icons.svg');
-let src = get('shell.html');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const fromRoot = (rel) => path.join(root, rel);
+const get = (rel) => fs.readFileSync(fromRoot(rel), 'utf8');
+const b64 = (rel) => fs.readFileSync(fromRoot(rel)).toString('base64');
+
+const sprite = get('assets/icons.svg');
+let src = get('src/shell.html');
+
 const parts = {
-  __CAT__: fs.readFileSync('cancan.webp').toString('base64'),
+  __CAT__: b64('assets/cancan.webp'),
   '/*CAT*/': [
-    'cat-walk.js',
-    'cat-life.js',
-    'cat-audio.js',
-    'cat-model.js',
-    'cat-render.js',
-    'cat.js',
+    'src/cat/cat-walk.js',
+    'src/cat/cat-life.js',
+    'src/cat/cat-audio.js',
+    'src/cat/cat-model.js',
+    'src/cat/cat-render.js',
+    'src/cat/cat.js',
   ]
     .map(get)
     .join('\n')
-    .replace('__COAT__', () => fs.readFileSync('coat.webp').toString('base64')),
-  __ART__: fs.readFileSync('still.webp').toString('base64'),
+    .replace('__COAT__', () => b64('assets/coat.webp')),
+  __ART__: b64('assets/still.webp'),
   __ICONS__: sprite,
-  '/*STYLE*/': get('style.css') + '\n' + get('weather.css') + '\n' + get('resident-ui.css') + '\n' + get('immersive.css'),
-  '/*WEATHER*/': get('weather.js'),
-  '/*ENGINE*/': get('engine.js') + '\n' + get('resident-queue.js'),
-  '/*CASES*/': get('cases.js'),
-  '/*OPTICS*/': get('optics.js'),
+  '/*STYLE*/': [
+    'src/styles/style.css',
+    'src/styles/weather.css',
+    'src/styles/resident-ui.css',
+    'src/styles/immersive.css',
+  ]
+    .map(get)
+    .join('\n'),
+  '/*WEATHER*/': get('src/app/weather.js'),
+  '/*ENGINE*/': ['src/app/engine.js', 'src/resident/resident-queue.js'].map(get).join('\n'),
+  '/*CASES*/': get('src/app/cases.js'),
+  '/*OPTICS*/': get('src/scene/optics.js'),
   '/*ORBIT*/':
     [
-      'resident-ui.js',
-      'human-nav.js',
-      'human-head.js',
-      'human-render.js',
-      'resident-life.js',
-      'resident-view.js',
-      'resident-props.js',
-      'curtains.js',
+      'src/resident/resident-ui.js',
+      'src/resident/human-nav.js',
+      'src/resident/human-head.js',
+      'src/resident/human-render.js',
+      'src/resident/resident-life.js',
+      'src/resident/resident-view.js',
+      'src/resident/resident-props.js',
+      'src/scene/curtains.js',
     ]
       .map(get)
       .join('\n') +
-    '\nconst residentUI = createResidentUI();\n' +
-    '\n' +
-    get('orbit.js').replace('__MODEL__', () => fs.readFileSync('model.gz').toString('base64')),
-  '/*APP*/': ['local-speech.js', 'asr-speech.js', 'speech.js', 'assistant.js', 'app.js'].map(get).join('\n'),
-  '/*PLAN*/': get('floorplan.js'),
-  __RESIDENT__: fs.readFileSync('resident.webp').toString('base64'),
+    '\nconst residentUI = createResidentUI();\n\n' +
+    get('src/scene/orbit.js').replace('__MODEL__', () => b64('assets/model.gz')),
+  '/*APP*/': [
+    'src/speech/local-speech.js',
+    'src/speech/asr-speech.js',
+    'src/speech/speech.js',
+    'src/app/assistant.js',
+    'src/app/app.js',
+  ]
+    .map(get)
+    .join('\n'),
+  '/*PLAN*/': get('src/scene/floorplan.js'),
+  __RESIDENT__: b64('assets/resident.webp'),
   __LICENSE__: get('LICENSE-icons.txt'),
 };
+
 for (const [k, v] of Object.entries(parts)) src = src.replace(k, () => v);
-const payload = (id, file) => `<script type="application/octet-stream" id="${id}">${(id==='offlineVoiceRuntime' ? Buffer.from(require('./voice/runtime.cjs')(get(file))) : fs.readFileSync(file)).toString('base64')}</script>`;
+
+const bundleRuntime = require(fromRoot('voice/runtime.cjs'));
+const payload = (id, rel) =>
+  `<script type="application/octet-stream" id="${id}">${(id === 'offlineVoiceRuntime'
+    ? Buffer.from(bundleRuntime(get(rel)))
+    : fs.readFileSync(fromRoot(rel))
+  ).toString('base64')}</script>`;
+
 src = src.replace('<script>', () => payload('offlineVoiceRuntime', 'voice/vosk.js') + '<script>');
 new Function(src.match(/<script>([\s\S]+?)<\/script>/)[1]);
-console.log(src.length);
-fs.writeFileSync('栖光-实景住宅.html', src);
+
+const outDir = fromRoot('dist');
+fs.mkdirSync(outDir, { recursive: true });
+const outFile = path.join(outDir, '栖光-实景住宅.html');
+fs.writeFileSync(outFile, src);
+console.log(`Built ${path.relative(root, outFile)} (${src.length} bytes)`);

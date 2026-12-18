@@ -1,11 +1,10 @@
 // node work/live/speech-test.cjs — no browser, network, microphone or real timers.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { readText } = require('./paths.cjs');
 const load = new Function(
   'window', 'setTimeout', 'clearTimeout',
-  readFileSync(join(__dirname, 'speech.js'), 'utf8') + '\nreturn createSpeechController;',
+  readText('speech.js') + '\nreturn createSpeechController;',
 );
 
 function clock() {

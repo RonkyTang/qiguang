@@ -1,6 +1,6 @@
 // Exercise the same life, walk and render code as the resident, with no WebGL context.
 const assert = require('node:assert/strict');
-const read = (file) => require('node:fs').readFileSync(require('node:path').join(__dirname, file));
+const { readBuffer: read } = require('./paths.cjs');
 const orbit = read('orbit.js').toString();
 const unpack = new Function(
   orbit.slice(orbit.indexOf('async function unpack('), orbit.indexOf('const packed =')) +

@@ -1,8 +1,6 @@
 // Exercise the actual UI event bridge with lightweight test doubles. No audio or browser required.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const source = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const { readText: source } = require('./paths.cjs');
 const html = source('shell.html');
 const entries = new Map();
 class Element extends EventTarget {

@@ -33,7 +33,7 @@ const phrases=['关闭所有的灯','关闭客厅窗帘','打开客厅灯'];
  const phrases=['打开窗帘','主卧','关闭所有的灯','关闭客厅窗帘','打开客厅灯'];
  const results=[];
  for(const text of phrases){
-   const wav=fs.readFileSync(path.join(process.env.WAV_DIR||path.join(__dirname,'../voice'),text+'.wav'));
+   const wav=fs.readFileSync(path.join(process.env.WAV_DIR||path.join(__dirname,'../../voice'),text+'.wav'));
    const transcript=await page.evaluate(async({url,data})=>{
     const audio=await new AudioContext().decodeAudioData(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer);
     const model=await new Promise((resolve,reject)=>{const m=new Vosk.Model(url,-1);m.on('load',e=>e.result?resolve(m):reject(Error('model')));m.on('error',reject)});

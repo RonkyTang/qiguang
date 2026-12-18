@@ -1,7 +1,5 @@
-const fs = require('node:fs'),
-  assert = require('node:assert/strict'),
-  path = require('node:path');
-const read = (k) => fs.readFileSync(path.join(__dirname, k));
+const assert = require('node:assert/strict');
+const { readBuffer: read } = require('./paths.cjs');
 const { machine, Names, createResidentQueue, createResidentLife, createHumanNav } = new Function(
   ['engine.js', 'resident-queue.js', 'resident-life.js', 'human-nav.js'].map(read).join('\n') +
     '\nreturn {machine,Names,createResidentQueue,createResidentLife,createHumanNav}',

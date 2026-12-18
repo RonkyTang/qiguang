@@ -1,10 +1,8 @@
 // node work/live/cat-walk-test.cjs [seed count] [seconds per seed]
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const { readBuffer: read } = require('./paths.cjs');
 const { gunzipSync } = require('node:zlib');
 const { runInNewContext } = require('node:vm');
-const read = (file) => fs.readFileSync(path.join(__dirname, file));
 const source = read('cat-walk.js').toString();
 const api = {};
 runInNewContext(source, api);

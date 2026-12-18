@@ -1,8 +1,7 @@
 // node cat-tail-test.cjs — sweep whole rotations in narrow places as well as
 // random runs. Uses the same compressed mesh, joint positions and field as WebGL.
-const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const read = (f) => fs.readFileSync(require('node:path').join(__dirname, f));
+const { readBuffer: read } = require('./paths.cjs');
 const get = (file, begin, end, name) => {
   const src = read(file).toString(),
     a = src.indexOf(begin),

@@ -8,7 +8,8 @@ const { chromium } = require('playwright'),
     headless: true,
     args: ['--disable-background-networking', '--disable-sync', '--no-first-run'],
   });
-  const url = pathToFileURL(path.resolve('栖光-3D智能家居实验室.html')).href,
+  const { DIST_HTML } = require('../paths.cjs');
+  const url = pathToFileURL(path.resolve(process.argv[2] || DIST_HTML)).href,
     errors = [],
     requests = [];
   async function open(options = {}, still = false) {

@@ -1,6 +1,6 @@
 // Measure the same matrices used by all WebGL passes, without a graphics context.
 const assert=require('node:assert/strict');
-const read=name=>require('node:fs').readFileSync(require('node:path').join(__dirname,name),'utf8');
+const { readText: read } = require('./paths.cjs');
 const src=read('human-render.js').replace('  context();\n  return {','  return { mesh,palette,get pinch(){return pinch;},');
 const actor=new Function(src+'\nreturn createHumanRenderer(null)')();
 const {mesh,palette}=actor;

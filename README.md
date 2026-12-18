@@ -11,7 +11,7 @@
 [![WebGL 2](https://img.shields.io/badge/Render-WebGL_2-967afa?style=flat-square)](#核心体验)
 [![ASR](https://img.shields.io/badge/Voice-SenseVoice_INT8_Local-58b89a?style=flat-square)](#语音指令示例)
 
-[简体中文](#核心体验) · [English](#english) · [日本語](#日本語) · [한국어](#한국어) · [Français](#français)
+**简体中文** · [English](docs/README.en.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Français](docs/README.fr.md)
 
 <br>
 
@@ -71,7 +71,7 @@ start.bat
   ./start.sh --mirror "https://你的固定模型地址/model.int8.onnx"
   ```
   或通过环境变量 `SENSEVOICE_MODEL_URL="..." ./start.sh` 指定（须与固定版本模型的 SHA-256 一致）。
-- **推理与安全说明**：`asr` 容器默认使用 CPU 常驻推理并在启动时预热，部署在内部隔离网络中（不对外暴露端口），`web` 与 `asr` 均以只读容器运行；Web 服务默认仅监听本机 `127.0.0.1:8756`（浏览器访问 `127.0.0.1:8756` 或 `localhost:8756` 均可获得麦克风权限）。
+- **推理与安全说明**：`asr` 容器默认使用 CPU 常驻推理并在启动时预热，运行在内部隔离网络中（不对外暴露端口），`web` 与 `asr` 均以只读容器运行；Web 服务默认仅监听本机 `127.0.0.1:8756`（浏览器访问 `127.0.0.1:8756` 或 `localhost:8756` 均可获得麦克风权限）。
 
 </details>
 
@@ -125,31 +125,43 @@ start.bat
 ## 开发者参考
 
 <details>
-<summary>项目结构与源码构建 / 测试说明（仅二次开发修改源码时需要）</summary>
+<summary>目录结构与源码构建 / 测试说明（仅二次开发修改源码时需要）</summary>
 
 ### 目录结构
 
-- `start.sh`、`start.bat`、`compose.yaml`、`Dockerfile`：Docker 全功能一键启动与容器编排。
-- `shell.html`、`build.cjs`、`serve.cjs`：单文件网页打包入口与 Web / ASR 网关。
-- `orbit.js`、`optics.js`、`curtains.js`、`floorplan.js`、`weather.js`：WebGL 2 渲染、相机控制、物理窗帘、户型导览与室外天气。
-- `human-*.js`、`resident-*.js`：人物模型、导航寻路、任务队列、自主日常与跟拍视角。
-- `cat-*.js`、`cat.js`：灿灿模型、避障步态、随机生活状态、合成音效与互动。
-- `engine.js`、`cases.js`、`app.js`、`assistant.js`：中文指令规则引擎、权限状态机与对话浮层。
-- `speech.js`、`asr-speech.js`、`voice/`：语音采集与 Docker 侧 SenseVoice INT8 + OpenCC 简繁转换服务。
-- `scene.h`、`mesh.cpp`、`ray.cpp`、`prepare-model.cjs`、`model.gz`：离线 3D 场景几何与光照烘焙。
-- `docs/screenshots/`：README 公开演示截图。
+```text
+qiguang/
+├── start.sh / start.bat       # Docker 全功能一键启动脚本（macOS/Linux & Windows）
+├── compose.yaml / Dockerfile  # 双容器编排与 Web 网关镜像
+├── src/                       # 前端源码（零第三方 npm 依赖）
+│   ├── shell.html             # 页面外壳与 CSP 策略
+│   ├── app/                   # 规则引擎、状态机、主控、对话浮层、天气
+│   ├── scene/                 # WebGL 2 渲染、镜头、光学/合成音乐、窗帘、户型图
+│   ├── resident/              # 人物建模/渲染、网格导航、任务队列、日常与跟拍
+│   ├── cat/                   # 灿灿建模/渲染、距离场避障步态、生活状态与猫声
+│   ├── speech/                # 语音控制器与 ASR 适配
+│   └── styles/                # 界面样式表
+├── assets/                    # 压缩三维网格（model.gz）、图标精灵与贴图
+├── baker/                     # 离线 C++17 场景几何与光照烘焙工具链
+├── server/                    # Web / ASR 网关服务（serve.cjs）
+├── scripts/                   # 单文件构建脚本（build.cjs）
+├── dist/                      # 打包产物（栖光-实景住宅.html）
+├── voice/                     # SenseVoice INT8 服务、OpenCC 简繁转换与语音路由
+├── tests/                     # 14 个零依赖单元测试套件 + browser/ 端到端测试
+└── docs/                      # 多语言 README 与公开演示截图
+```
 
 ### 修改源码后重新构建与测试
 
-需要 Node.js 18+（零第三方 npm 依赖）：
+需要 Node.js 18+（无需 `npm install`）：
 
 ```sh
-node test.cjs       # 运行 1200+ 条中文指令解析与状态机确定性自检
-node build.cjs      # 重新打包 栖光-实景住宅.html
+npm test            # 运行全部 14 个单元测试套件（含 1200+ 条规则用例）
+npm run build       # 重新打包 dist/栖光-实景住宅.html
 ./start.sh          # 重新构建并启动 Docker 验证全功能体验
 ```
 
-如已安装 Playwright 与 Chromium，可运行仓库中的 `*-test.cjs` 浏览器端测试。修改 `scene.h` 或 `ray.cpp` 后需使用 C++17 编译器重新烘焙模型（详见 [`bake.py`](bake.py) 与源码注释）。
+如已安装 Playwright 与 Chromium，可运行 `tests/browser/` 中的浏览器端测试。修改 `baker/scene.h` 或 `baker/ray.cpp` 后需使用 C++17 编译器重新烘焙模型（详见 [`baker/bake.py`](baker/bake.py) 与源码注释）。项目工程规范与记忆见 [`agent.md`](agent.md)。
 
 </details>
 
@@ -160,75 +172,3 @@ node build.cjs      # 重新打包 栖光-实景住宅.html
 - **隐私说明**：语音识别在本地 Docker 容器内存中完成，音频不会上传至外部服务器或写入磁盘。仅在联网使用天气功能时向 [Open-Meteo](https://open-meteo.com/) 与 [BigDataCloud](https://www.bigdatacloud.com/) 请求城市与公开天气数据（设备定位坐标仅保留两位小数）。
 - **开源许可**：主项目采用 **Apache License 2.0**，详见 [`LICENSE`](LICENSE)。SenseVoice、sherpa-onnx、OpenCC、Vosk 及图标等第三方组件分别受其各自许可证约束，许可文本存放在对应目录及 [`LICENSE-icons.txt`](LICENSE-icons.txt) 中。发布衍生版本前请核对模型权重与运行时的再分发条款。
 - **参与贡献**：欢迎提交渲染、交互、语音与测试改进，详见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
-
----
-
-## English
-
-**Qiguang** is an interactive 3D smart-home simulator running in your browser. It brings together a rotatable WebGL 2 home, 10 dimmable lights, 3 animated curtains, live outdoor weather and day/night lighting, a local **SenseVoice INT8** Chinese voice assistant, an autonomous 3D resident, and a longhair cat companion (**Cancan**). All devices are simulated locally.
-
-### One-Click Start (Full-Featured Docker)
-
-Docker is the sole supported launch method so every feature—including warm, local Chinese speech recognition—works out of the box.
-
-```sh
-git clone https://github.com/RonkyTang/qiguang.git
-cd qiguang
-./start.sh        # macOS / Linux (use start.bat on Windows)
-```
-
-Then open **http://127.0.0.1:8756/** (opened automatically by the script). The first build downloads and SHA-256 verifies the pinned ~229 MB SenseVoice INT8 model and caches it in Docker layers. Run `./start.sh stop` (or `start.bat stop`) to stop.
-
----
-
-## 日本語
-
-**栖光（Qiguang）** は、回転可能な 3D 住宅の中で 10 系統の照明、3 箇所のカーテン、天気・昼夜、ローカル **SenseVoice INT8** 中国語音声アシスタント、自律的に生活する住人、そして猫の **灿灿** とのインタラクションを体験できるスマートホームシミュレーターです（すべてローカルでシミュレーションされます）。
-
-### ワンクリック起動（フル機能 Docker 版）
-
-全機能（ローカル音声認識を含む）をそのまま利用できるよう、起動方法は Docker に統一されています。
-
-```sh
-git clone https://github.com/RonkyTang/qiguang.git
-cd qiguang
-./start.sh        # macOS / Linux（Windows は start.bat）
-```
-
-起動後、自動的に **http://127.0.0.1:8756/** が開きます。初回ビルド時に固定バージョンの SenseVoice INT8 モデル（約 229 MB）を取得・SHA-256 検証し、以降はキャッシュされます。停止は `./start.sh stop`（Windows は `start.bat stop`）を実行してください。
-
----
-
-## 한국어
-
-**栖光(Qiguang)** 은 회전 가능한 3D 주거 공간에서 10개 조명, 3개 커튼, 실시간 날씨·낮밤 변화, 로컬 **SenseVoice INT8** 중국어 음성 비서, 자율적으로 생활하는 거주자, 그리고 고양이 **灿灿** 과의 상호작용을 한 화면에서 경험할 수 있는 스마트홈 시뮬레이터입니다(모든 기기는 로컬에서 시뮬레이션됩니다).
-
-### 원클릭 실행 (전체 기능 Docker 버전)
-
-로컬 음성 인식을 포함한 모든 기능을 바로 사용할 수 있도록 Docker 실행 방식만 지원합니다.
-
-```sh
-git clone https://github.com/RonkyTang/qiguang.git
-cd qiguang
-./start.sh        # macOS / Linux (Windows는 start.bat)
-```
-
-실행이 완료되면 자동으로 **http://127.0.0.1:8756/** 이 열립니다. 최초 빌드 시 고정 버전의 SenseVoice INT8 모델(약 229 MB)을 다운로드해 SHA-256 검증 후 캐시합니다. 종료하려면 `./start.sh stop` (Windows는 `start.bat stop`)을 실행하세요.
-
----
-
-## Français
-
-**Qiguang** est un simulateur de maison intelligente en 3D interactif. Il réunit une scène WebGL 2 orientable, 10 éclairages réglables, 3 rideaux animés, la météo et le cycle jour/nuit, un assistant vocal chinois local (**SenseVoice INT8**), un habitant autonome et le chat **Cancan** (tous les appareils sont simulés localement).
-
-### Démarrage en un clic (Docker complet)
-
-Docker est l’unique mode de lancement afin de garantir toutes les fonctionnalités dès le départ, y compris la reconnaissance vocale locale préchauffée.
-
-```sh
-git clone https://github.com/RonkyTang/qiguang.git
-cd qiguang
-./start.sh        # macOS / Linux (start.bat sous Windows)
-```
-
-Le script ouvre automatiquement **http://127.0.0.1:8756/** une fois les conteneurs prêts. La première construction télécharge et vérifie (SHA-256) le modèle SenseVoice INT8 (~229 Mo), puis le met en cache. Pour arrêter : `./start.sh stop` (`start.bat stop` sous Windows).
