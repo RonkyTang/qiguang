@@ -1,0 +1,464 @@
+#residentSettings:hover svg {
+  transform: rotate(30deg);
+}
+#residentSettings svg {
+  transition: transform 0.25s;
+}
+/* Keep a full button slot for the gear without crowding the weather readout. */
+@media (max-width: 1100px) {
+  .top:has(#residentSettings) .wxBottom {
+    max-width: 100%;
+  }
+  .top:has(#residentSettings) #wxSky {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 440px) {
+  .top:has(#residentSettings) #who {
+    font-size: 0;
+    gap: 0;
+  }
+  .top:has(#residentSettings) .actions {
+    gap: 5px;
+  }
+}
+@media (max-width: 380px) {
+  .top:has(#residentSettings) {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .top:has(#residentSettings) .brand {
+    font-size: 17px;
+    gap: 4px;
+  }
+  .top:has(#residentSettings) .actions {
+    gap: 4px;
+  }
+  .top:has(#residentSettings) .actions button:not(#who) {
+    width: 31px;
+  }
+}
+@media (max-width: 340px) {
+  .top:has(#residentSettings) {
+    padding-inline: 8px;
+  }
+  .top:has(#residentSettings) .brand svg {
+    width: 24px;
+  }
+  .top:has(#residentSettings) .actions button:not(#who) {
+    width: 30px;
+  }
+}
+
+#residentDialog {
+  width: 450px;
+  max-width: calc(100vw - 24px);
+  max-height: min(820px, 100dvh - 36px);
+  overscroll-behavior: contain;
+  scroll-padding: 70px 0 16px;
+}
+#residentDialog .dtop {
+  background: #1e1f2e;
+}
+#residentDialog .dbody {
+  padding-block: 14px;
+}
+#residentDialog section {
+  padding-bottom: 10px;
+}
+#residentDialog section + section,
+#residentDaily {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#residentDialog h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  margin: 0 0 9px;
+}
+#residentDialog h3 svg {
+  color: var(--violet);
+  width: 17px;
+}
+#residentDialog p,
+.residentRow small {
+  display: block;
+  color: #b4b5c9;
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 5px;
+}
+#residentDialog .residentFallback {
+  margin: 0;
+}
+.three #residentDialog .residentFallback,
+body:not(.three) .residentControls {
+  display: none;
+}
+.residentRow,
+.residentOptions,
+#residentDaily summary {
+  display: flex;
+  align-items: center;
+}
+.residentRow {
+  gap: 14px;
+  justify-content: space-between;
+  min-height: 40px;
+  font-size: 14px;
+}
+#residentModeNote + .residentRow,
+.residentOptions + .residentRow {
+  margin-top: 9px;
+}
+label.residentRow,
+.residentOptions label {
+  cursor: pointer;
+}
+.residentRow:has(input:disabled) {
+  opacity: 0.52;
+  cursor: default;
+}
+.residentOptions {
+  gap: 3px;
+  background: #10111b88;
+  border-radius: 12px;
+  padding: 3px;
+}
+.residentRow .residentOptions {
+  width: 68%;
+}
+.residentOptions label {
+  flex: 1;
+  position: relative;
+}
+.residentOptions input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+}
+.residentOptions span {
+  font-size: 13px;
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 9px;
+  display: block;
+  color: #bbbace;
+}
+.residentOptions input:checked + span {
+  background: #c0adff22;
+  color: #d6c7ff;
+  box-shadow: inset 0 0 0 1px #c0adff42;
+}
+.residentOptions input:focus-visible + span {
+  outline: 2px solid var(--violet);
+}
+.residentRow input[role='switch'] {
+  appearance: none;
+  flex: none;
+  width: 37px;
+  height: 22px;
+  border-radius: 20px;
+  background: #505166;
+  cursor: inherit;
+  margin: 0;
+  padding: 3px;
+}
+.residentRow input[role='switch']::before {
+  content: '';
+  display: block;
+  background: #faf9ff;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transition: transform 0.18s;
+}
+.residentRow input[role='switch']:checked {
+  background: var(--violet);
+}
+.residentRow input[role='switch']:checked::before {
+  transform: translateX(15px);
+  background: #282038;
+}
+.residentRange input {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+.residentRange span {
+  width: 3em;
+  text-align: right;
+  color: var(--violet);
+  font-variant-numeric: tabular-nums;
+}
+#residentDaily summary {
+  cursor: pointer;
+  list-style: none;
+  gap: 8px;
+  font-size: 14px;
+  color: #dfd4ff;
+  min-height: 34px;
+}
+#residentDaily summary::-webkit-details-marker {
+  display: none;
+}
+#residentDaily summary .ico:first-child {
+  color: var(--gold);
+}
+#residentDaily summary .ico:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+#residentDaily[open] summary .ico:last-child {
+  transform: rotate(180deg);
+}
+#residentDaily div {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+  margin-top: 10px;
+}
+#residentDaily button {
+  font-size: 13px;
+  padding: 10px 0;
+  border-radius: 11px;
+  background: #ffffff07;
+  color: #e1deef;
+  border: 1px solid var(--line);
+}
+#residentDaily button:hover {
+  background: #c0adff24;
+  color: #fff;
+}
+#residentDialog #residentNotice {
+  color: var(--gold);
+}
+#residentDialog #residentNotice:empty {
+  margin: 0;
+}
+#residentFind {
+  position: absolute;
+  z-index: 3;
+  top: 62px;
+  left: 11px;
+  gap: 7px;
+  border: 1px solid #fff3;
+  background: #201f2ce8;
+  backdrop-filter: blur(15px);
+  border-radius: 40px;
+  padding: 4px 12px 4px 4px;
+  box-shadow: 0 3px 13px #09081026;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.23;
+  text-align: left;
+  touch-action: manipulation;
+}
+#residentFind:hover {
+  background: #393948f2;
+}
+#residentFind[aria-pressed='true'],
+.withResident #residentFind {
+  border-color: var(--violet);
+  background: #322949ef;
+}
+#residentFind .residentPortrait {
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f8eedc, #b6a5da);
+  object-fit: cover;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #d0baff80;
+}
+.residentInfo small {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: #dbd2ee;
+}
+#residentRoom::before {
+  content: ' · ';
+}
+#residentRoom:empty::before {
+  content: none;
+}
+#residentStatus {
+  display: block;
+  margin-top: 2px;
+}
+#residentQueue {
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 500;
+  margin-left: 6px;
+  font-style: normal;
+}
+.residentBusy #residentStatus {
+  color: #ffdfa8;
+}
+.residentLocate {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: #d3c0ff;
+  padding-left: 8px;
+  border-left: 1px solid #ffffff25;
+}
+.residentLocate svg {
+  width: 14px;
+  height: 14px;
+}
+#residentProjection {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+#residentBubble {
+  --edge: 85px;
+  position: absolute;
+  left: min(max(var(--clear, var(--edge)), var(--rx)), 100% - var(--edge));
+  top: max(48px, var(--ry));
+  transform: translate(-50%, calc(-100% - 9px));
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 18px;
+  padding: 7px 13px;
+  background: #f4ecff;
+  color: #392954;
+  white-space: nowrap;
+  box-shadow: 0 3px 16px #19132a45;
+}
+/* Reserve the upper left for the cat and resident while projecting dialogue. */
+.residentNearTop #residentBubble {
+  --clear: 292px;
+}
+#residentBubble.residentReply {
+  background: #ffedca;
+  color: #533820;
+}
+#residentBubble::before,
+#residentBubble::after {
+  content: '';
+  position: absolute;
+  left: 47%;
+  bottom: -6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: inherit;
+}
+#residentBubble::after {
+  bottom: -11px;
+  width: 4px;
+  height: 4px;
+  left: 54%;
+}
+#residentGold {
+  position: absolute;
+  top: max(24px, var(--ry));
+  left: var(--rx);
+}
+#residentGold:is([data-effect='open'], [data-effect='close']) {
+  transform: scale(1.4, 0.72);
+}
+#residentGold:is([data-effect='off'], [data-effect='close']) i {
+  animation-direction: reverse;
+  animation-timing-function: ease-in;
+}
+#residentGold i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: #ffe396;
+  box-shadow: 0 0 8px #ffa83c;
+  border-radius: 50%;
+  animation: residentBurst 0.76s ease-out both;
+}
+#residentGold i:nth-child(odd) {
+  width: 15px;
+  height: 15px;
+  background: #fff3b8;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+@keyframes residentBurst {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(90deg) scale(0.5);
+    opacity: 0;
+  }
+}
+@media (max-width: 610px) {
+  #residentFind {
+    left: 5px;
+    top: 46px;
+    gap: 5px;
+    padding: 3px 9px 3px 3px;
+    font-size: 11px;
+  }
+  #residentFind .residentPortrait {
+    width: 27px;
+    height: 27px;
+  }
+  .residentInfo small,
+  #residentQueue {
+    font-size: 9px;
+  }
+  .residentLocate {
+    padding-left: 5px;
+    font-size: 10px;
+  }
+  .residentLocate .ico {
+    display: none;
+  }
+  #residentBubble {
+    --edge: 66px;
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+  .residentNearTop #residentBubble {
+    --clear: 222px;
+  }
+  .residentOptions span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 430px) {
+  #residentDaily div {
+    gap: 5px;
+  }
+  #residentDaily button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 369px) {
+  #residentDaily div {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #residentGold i {
+    animation: none;
+    transform: translate(calc(var(--dx) * 0.6), calc(var(--dy) * 0.6)) scale(0.7);
+  }
+  #residentSettings:hover svg {
+    transform: none;
+  }
+  .residentRow input[role='switch']::before {
+    transition: none;
+  }
+}

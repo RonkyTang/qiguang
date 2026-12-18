@@ -1,0 +1,281 @@
+/* Full-bleed scene. Controls float above it; opening a control never resizes the lens. */
+:root {
+  --edge:clamp(16px,2vw,36px);
+  --left:max(var(--edge),env(safe-area-inset-left));
+  --right:max(var(--edge),env(safe-area-inset-right));
+  --north:max(20px,env(safe-area-inset-top));
+  --south:max(22px,env(safe-area-inset-bottom));
+  --bar:48px;
+  --orb-size:96px;
+  --glass:linear-gradient(120deg,#ffffff08,transparent 64%),#171824d9;
+  --rim:1px solid #e1deff24;
+  --lift:0 7px 26px #07071338, inset 0 1px 0 #ffffff05;
+}
+html,body,body main,body .home,body .stage,body.three .stage,body #scene,body.three #scene {
+  display:block; width:100%; height:100%; min-height:0; min-width:0; max-width:none; max-height:none;
+  margin:0; padding:0; overflow:hidden; border:0; border-radius:0; clip-path:none; aspect-ratio:auto;
+}
+html,body {height:100dvh;overscroll-behavior:none}
+body main {position:fixed;inset:0;height:100dvh; background:radial-gradient(ellipse at 49% 48%,#30304a,#1b1c2c 56%,#10111b 100%)}
+.stage:before {background:linear-gradient(180deg,#0b0c182b,transparent 28% 74%,#0b0c1847)}
+.stage:after {background-size:24px 24px;opacity:.67; mask-image:radial-gradient(ellipse,#000 45%,#0008 73%,transparent 93%)}
+body.three #orbitView {border-radius:0;box-shadow:none;filter:drop-shadow(0 20px 19px #06051070)}
+body:is(.inside,:has(.withCat,.withResident)) #orbitView {filter:none}
+#homePic {object-fit:contain}
+body header {position:fixed;inset:var(--north) var(--right) auto var(--left);z-index:12;pointer-events:none;background:none;border:none}
+header .top:has(#residentSettings) {height:var(--bar);padding:0;gap:18px;max-width:none;flex-wrap:nowrap;justify-content:flex-start}
+header :is(button,.brand,.actions,#morePanel) {pointer-events:auto}
+header .brand {font-size:22px;gap:9px;white-space:nowrap; text-shadow:0 1px 8px #0c0a1c80}
+header .brand svg {width:34px;height:34px;filter:drop-shadow(0 2px 8px #8771d833)}
+body:has(.inside,.withCat,.withResident) .brand, body.inside .brand {background:#131426bc; border-radius:40px; padding:5px 12px 5px 6px}
+header .top .actions,header #weather,#dock,#keyboardToggle,#morePanel,#rack,#form,#tour,#live,#listening,#stream .answer,#catFind,#residentFind,#catBar,#catLeave {
+  background:var(--glass);border:var(--rim);box-shadow:var(--lift);backdrop-filter:blur(24px) saturate(128%);-webkit-backdrop-filter:blur(24px) saturate(128%);
+}
+header #weather {height:44px; border-radius:24px; padding:0 15px;gap:10px}
+header .top:has(#residentSettings) .actions {border-radius:28px;gap:3px;padding:4px;height:var(--bar);margin-left:auto}
+header .actions .viewbuttons {gap:3px;padding:0 5px 0 0;margin-right:2px;border-right:1px solid #ffffff1f}
+header .top:has(#residentSettings) .actions button:not(#who) {border:0; background:none; width:calc(var(--bar) - 10px);height:calc(var(--bar) - 10px);border-radius:50%;color:#d2d2e4}
+header .top:has(#residentSettings) .actions button:is(:hover,[aria-expanded=true],.active,[aria-pressed=true]):not(#who),#dock button:hover,#keyboardToggle:is(:hover,[aria-expanded=true]),header #weather:hover {background-color:#37344bd9;color:#e0d4ff}
+header .top:has(#residentSettings) .actions #ceiling[aria-pressed=true],header .top:has(#residentSettings) .actions #day {color:#ffcf8c;background-color:transparent}
+header .top:has(#residentSettings) .actions #day.manual {background-color:#e4b36c21}
+#moreToggle {order:3}
+#morePanel {position:absolute;top:calc(var(--bar) + 10px);right:0;width:174px;max-height:calc(100dvh - var(--bar) - var(--north) - 18px);overflow:auto;border-radius:20px;padding:7px;background-color:#191927f5}
+#morePanel button {justify-content:flex-start; width:100%;height:42px;gap:12px; font-size:14px; background:none; border:none; border-radius:14px; color:#e8e6f6;padding-inline:13px}
+#morePanel button:hover {background:#ffffff12}
+#morePanel .divider {display:block;height:1px;width:auto;margin:5px 9px;background:#ffffff1a}
+#morePanel button span {display:inline-flex}
+#morePanel .ico {color:var(--violet)}
+#morePanel #who .avatar {width:22px;height:22px}
+#morePanel #who>.ico {display:inline-block;margin-left:auto}
+#catFind,#residentFind {left:var(--left);min-height:44px; text-align:left;max-width:calc(100% - 2 * var(--edge))}
+#catFind {top:calc(var(--north) + var(--bar) + 22px)}
+#residentFind {top:calc(var(--north) + var(--bar) + 76px)}
+#catLeave {top:calc(var(--north) + var(--bar) + 18px);right:var(--right)}
+#catBar,#lookLabel {bottom:calc(var(--south) + var(--bar) + 12px + var(--rack-height,0px))}
+#dock {position:fixed;left:50%;translate:-50% 0;bottom:var(--south);display:flex;gap:4px;align-items:center; height:calc(var(--bar) + 4px);padding:5px; border-radius:32px;z-index:6}
+#dock .viewRail {position:static;transform:none; height:100%;border:0;border-radius:0;background:none;gap:2px}
+#dock .viewRail button {height:100%;width:37px}
+#dock #map,#rackToggle {padding:0 16px; font-size:14px; font-weight:500; width:auto; border:none;border-radius:24px;gap:8px; height:100%; color:#e8e6f7;background:none}
+#dock #map .ico {width:17px;height:17px;color:var(--violet)}
+#dock .viewRail select {height:26px;font-size:14px;padding-inline:31px 23px}
+#dock .viewRail label > .ico:first-child {width:16px}
+#dock .viewRail button:is(#previousRoom,#nextRoom) {color:#a5a6be}
+#dock #rackToggle {background:#b79aff21;color:#daccff}
+#dock #rackToggle[aria-expanded=true] {background:#c7b4ff;color:#21182e}
+#rackToggle .ico:last-child {width:14px;transform:rotate(180deg)}
+#rackToggle[aria-expanded=true] .ico:last-child {transform:none}
+body.three #navReadout,#staticNote {left:var(--left);bottom:calc(var(--south) + 9px)}
+.navHint,.navValues {box-shadow:none;background:none}
+.inside :is(.navHint,.navValues),#staticNote {background:#161725cc;border-radius:24px;padding:7px 12px}
+#rack {position:fixed;left:50%;translate:-50% 0;bottom:calc(var(--south) + var(--bar) + 16px);z-index:5; width:min(920px,calc(100vw - var(--left) - var(--right)));max-height:calc(100dvh - var(--south) - var(--north) - 2 * var(--bar) - 24px);overflow:auto;overscroll-behavior:contain;padding:14px 18px 18px;border-radius:26px;background-color:#171825ed;grid-template-rows:auto auto auto;}
+.rackTitle {display:flex;align-items:center;gap:12px;margin-bottom:9px}
+#sceneName {font-size:16px}
+#stats {color:#bebdd0;font-size:12px}
+#closeRack,#abortSpeech {width:30px;height:30px;border-radius:50%;margin-left:auto;background:#ffffff0a;color:#c9c4dd;flex:none}
+#rack :is(#devices,#curtainPanel) {grid-area:3 / 1;gap:10px}
+#rack #devices {grid-template-columns:repeat(5,minmax(0,1fr))}
+#rack #devices:has(.deviceSlot:nth-child(2):last-child) {grid-template-columns:1fr 1fr}
+#rack #devices[inert] {display:none}
+#rack .rackHead {min-width:0}
+#rack .rackHead #deviceNav {gap:clamp(10px,1.5vw,22px)}
+#rack .device {background-color:#222332}
+#tour,#quick:not(:empty),#toast {position:fixed;top:calc(var(--north) + var(--bar) + 12px);left:50%;bottom:auto;margin:0;z-index:10}
+#tour,#quick:not(:empty) {transform:translateX(-50%);width:max-content;max-width:min(420px,94vw)}
+#tour {min-width:min(330px,94vw);border-radius:18px;padding:13px 18px;background-color:#191926f5}
+#tour .tourBtns button {width:30px;height:30px}
+#quick #live {padding:0 17px;height:44px;background-color:#221e34f2;color:#e3d6ff}
+#historyDialog {width:540px;max-height:min(740px,90dvh);padding:0}
+#historyDialog[open] {display:flex;flex-direction:column}
+#historyDialog .dtop {flex:none}
+#history {--inset:20px;padding-block:0 20px;min-height:136px}
+#history .histHead {background:#1e1f2e;position:sticky;top:0;z-index:1}
+/* The orb remains the original canvas of woven, morphing filaments. Its halo is not a hit target. */
+#assistant {position:fixed;right:var(--right);bottom:calc(var(--south) + var(--ime,0px));width:min(378px,calc(100vw - var(--left) - var(--right)));z-index:8;display:flex;flex-direction:column;gap:14px;align-items:flex-end;pointer-events:none}
+#voiceControls {display:flex;align-items:flex-end;gap:17px;min-height:var(--orb-size)}
+#voiceControls button,#form,#listening,#stream .message>div {pointer-events:auto}
+#keyboardToggle {width:41px;height:41px;border-radius:50%;margin-bottom:5px;color:#dddaf1}
+#keyboardToggle svg {width:20px;height:20px}
+#voiceToggle {position:relative;width:var(--orb-size);height:var(--orb-size);border-radius:50%;isolation:isolate;transition:scale .32s; background:radial-gradient(circle,#8460fd2a,#37267a26 60%,transparent 70%)}
+#voiceToggle #orb {position:absolute;display:block;margin:0;width:129%;height:129%;aspect-ratio:1;pointer-events:none;filter:drop-shadow(0 0 10px #8870f84a);transition:filter .32s,scale .32s}
+#voiceToggle::before {position:absolute;content:'';inset:-30%;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,#9484ff3d,transparent)}
+#voiceToggle:hover #orb {filter:brightness(1.17) drop-shadow(0 0 12px #9486fc66);scale:1.06}
+#voiceToggle:not([data-state=idle]) #orb {filter:brightness(1.34) drop-shadow(0 0 14px #8977ff8c)}
+#voiceToggle[data-state=processing] #orb {scale:.86;filter:brightness(1.35) hue-rotate(48deg)}
+#voiceToggle[data-state=listening]::after {content:'';width:94%;height:94%;border:1px solid #c3aeff88;border-radius:50%;position:absolute;animation:halo 1.7s ease-out infinite;pointer-events:none}
+@keyframes halo {from{opacity:.8;scale:.83}to{opacity:0;scale:1.36}}
+#feed,#stream {display:flex;flex-direction:column;align-items:flex-end;gap:10px;min-height:0;width:100%;padding:0}
+#feed {max-height:calc(100dvh - var(--north) - var(--bar) - var(--south) - var(--orb-size) - var(--ime,0px) - 48px)}
+#stream:not(:empty) {padding:0;justify-content:flex-end;line-height:1.6}
+#stream .message {display:flex;align-items:flex-end;flex-direction:column;max-width:100%;flex:none}
+#stream .message>div {margin:0;font-size:14px;max-width:100%;width:max-content;box-sizing:border-box;overflow-wrap:anywhere;animation:bubbleIn .28s cubic-bezier(.2,.7,.25,1) both}
+#stream .message:not(.question)>div {animation:bubbleIn .28s cubic-bezier(.2,.7,.25,1) both,bubbleOut 2s 5.28s ease-in-out forwards}
+#stream .message:focus-within>div {animation-play-state:running,paused}
+@media (hover:hover) { #stream .message:hover>div {animation-play-state:running,paused} }
+#stream .bubble {border-radius:20px 20px 6px 20px;padding:10px 16px;background:linear-gradient(127deg,#795aca,#6644ad);box-shadow:0 4px 18px #0c082c29,inset 0 1px 0 #ffffff2e;color:white}
+#stream .answer,#listening {background-color:#171722eb;border-radius:20px 20px 6px 20px;padding:13px 16px;color:#f6f4ff}
+#stream .reply {padding:0;flex:auto}
+#stream .reply .result {margin-top:7px;gap:6px;display:flex;justify-content:flex-start; font-size:11.5px}
+#stream .result .more {margin-left:auto;padding-left:17px; font-size:11.5px}
+#stream .choices {display:flex;gap:6px;flex-wrap:wrap;margin-top:11px}
+#stream .choices button {font-size:13px;padding:7px 12px;border-radius:20px;background:#b698ff1a;border:1px solid #b89bff33;color:#d7c7ff}
+#stream .choices button:hover {background:#b598ff38;color:white}
+#stream .choices [data-say='取消'] {background:transparent;border-color:#ffffff21;color:#c0bece}
+#listening {width:fit-content;max-width:100%;font-size:14px;padding:10px 15px 13px;color:#cfbaff}
+#listening>div {display:flex;align-items:center;gap:9px}
+#draft {font-size:16px;line-height:1.55;overflow-wrap:anywhere;color:white;margin-top:6px;max-height:20dvh;overflow:auto}
+#draft:empty {display:none}
+#privacy {display:block;margin-top:6px;color:#c1bed2;font-size:12px;line-height:1.65}
+#form {width:100%;padding:10px;border-radius:22px;background-color:#191927f5}
+#form .tools {padding:7px 4px 0;gap:4px;flex-wrap:wrap}
+#form .tools button {height:29px;gap:5px;font-size:12px}
+#form .entry {padding:7px 8px 7px 13px}
+#input {font-size:16px}
+#form:not([hidden]),#rack:not([hidden]),#morePanel:not([hidden]),#listening:not([hidden]) {animation:panelIn .21s ease-out both}
+body:has(#rack:not([hidden])) #feed {margin-bottom:max(0px,calc(var(--rack-height) + var(--bar) - var(--orb-size) + 10px))}
+@keyframes panelIn {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes bubbleIn {from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes bubbleOut {from{opacity:1;transform:none}to{opacity:0;transform:translateY(-32px)}}
+@media (max-width:1200px) {
+ #rack {width:min(850px,calc(100vw - 2 * var(--edge)))}
+}
+@media (max-width:960px) {
+ body.three #navReadout {display:none}
+ :root {--bar:44px;--south:max(16px,env(safe-area-inset-bottom));--north:max(14px,env(safe-area-inset-top));--orb-size:82px}
+ header .top:has(#residentSettings) {gap:12px}
+ header .brand {gap:7px;font-size:19px}
+ header .brand svg {height:30px;width:30px}
+ #dock #map,#rackToggle {padding:0 11px;font-size:13px;gap:6px}
+}
+@media (max-width:720px) {
+ :root {--edge:12px;--bar:42px;--orb-size:68px}
+ header .top:has(#residentSettings) {padding:0;gap:10px}
+ header .top:has(#residentSettings) .actions .viewbuttons {position:absolute;top:calc(var(--bar) + 13px);right:0;display:flex;flex-direction:column;gap:3px;border:var(--rim);border-radius:26px;padding:4px;margin:0;background:var(--glass);backdrop-filter:blur(18px);box-shadow:var(--lift)}
+ header #weather {height:42px;gap:7px;padding:0 11px;border:var(--rim)}
+ header .brand svg {height:28px;width:28px}
+ header .brand {font-size:18px;gap:5px}
+ #catFind,#residentFind {min-height:37px}
+ #catFind {top:calc(var(--north) + var(--bar) + 14px)}
+ #residentFind {top:calc(var(--north) + var(--bar) + 59px)}
+ #catLeave {top:calc(var(--north) + var(--bar) + 15px);right:calc(var(--right) + 53px)}
+ #dock {left:var(--left);translate:0;height:46px;gap:2px}
+ #dock .viewRail {gap:0}
+ #dock .viewRail button {width:29px}
+ #dock #map,#dock .viewRail select {font-size:12px}
+ #dock #map {padding-inline:9px;gap:4px}
+ #dock #rackToggle {padding:0 10px}
+ #dock #rackToggle>.ico:last-child {display:none}
+ #voiceControls {gap:9px}
+ #keyboardToggle {width:36px;height:36px;margin-bottom:3px}
+ #rack {border-radius:20px;padding:10px 12px 12px;width:calc(100vw - var(--left) - var(--right))}
+ #rack :is(#devices,#curtainPanel) {gap:6px}
+ #rack .rackHead #deviceNav {gap:9px}
+ #rack .rackTitle {margin:0 0 6px}
+ #rack .globalLights button {min-width:0}
+ .rackTitle #sceneName {font-size:14px}
+ #stats {font-size:11px}
+ #catBar {bottom:calc(var(--south) + 78px + var(--rack-height,0px))}
+ #tour,#quick:not(:empty),#toast {top:calc(var(--north) + var(--bar) + 10px);max-width:calc(100vw - 82px);left:var(--left);transform:none;min-width:0}
+}
+@media (max-width:545px) {
+ #assistant {gap:10px}
+ #voiceControls {flex-direction:column;gap:8px;align-items:center}
+ #keyboardToggle {margin:0;height:33px;width:36px}
+ #dock .viewRail select {width:106px;padding-inline:20px 14px}
+ #dock .viewRail label>.ico:first-child {width:13px;left:4px}
+ #dock .viewRail label>.ico:last-child {right:2px}
+ #dock #map {font-size:0;gap:0;padding:0 8px}
+ #dock #rackToggle {padding:0 10px;font-size:12px}
+ #rack #devices {grid-template-columns:repeat(3,minmax(0,1fr))}
+ #rack .device {padding:10px}
+ #rack .device strong {font-size:12px}
+ #rack .rackHead {flex-wrap:wrap;gap:8px;margin-bottom:8px}
+ #rack .rackHead #deviceNav {width:100%;gap:0;justify-content:space-between}
+ #rack #deviceNav button {font-size:12px}
+ #rack .globalLights {margin-left:0;gap:6px}
+ #rack .globalLights button .ico {display:block;width:14px}
+ #rack .globalLights button .compact {display:none}
+ #rack .globalLights button span:first-of-type {display:inline}
+ #rack .globalLights button,#rack #curtainToggle {font-size:11.5px;padding:0 8px}
+ #rack .curtainRoom {gap:4px}
+ #rack .curtainCard {padding-inline:6px}
+ #form .tools button {font-size:11px;gap:4px}
+ #form .tools .switch {display:none}
+ #stream .choices button {padding:6px 10px}
+ #feed:has(+ #form:not([hidden])) {max-height:calc(100dvh - var(--ime) - 250px)}
+ #assistant:has(#form:not([hidden])) #voiceControls {display:none}
+ #assistant:has(#form:not([hidden])) {bottom:calc(var(--south) + var(--ime,0px) + 57px)}
+ #assistant:has(#form:not([hidden])) #feed {margin-bottom:0}
+ 
+ body:has(#rack:not([hidden])) #voiceControls {display:flex}
+ body:has(#rack:not([hidden])) #feed {margin-bottom:calc(var(--rack-height) + 8px)}
+}
+@media (max-width:389px) {
+ :root {--edge:9px;--orb-size:64px}
+ #dock .viewRail button {width:26px}
+ #dock #rackToggle {padding-inline:10px}
+ #rackToggle span {display:none}
+ #dock #map {padding:0 6px}
+ #dock .viewRail select {width:99px}
+ #rack .globalLights button,#rack #curtainToggle {font-size:11px;padding:0 6px;gap:3px}
+ #rack .globalLights button .ico {display:none}
+ #rack .curtainGlyph,#rack .curtainRoom>.ico {display:none}
+ #rack .curtainRoom {justify-content:space-between}
+ #rack .curtainRoom small {font-size:10px}
+ #rack .curtainActions button {font-size:11px}
+ #rack .curtainActions {gap:0;padding:2px}
+ #form .tools .ico {display:none}
+ #stream .choices button {padding:6px 8px}
+ #stream .message>div {font-size:13px;padding:11px 13px}
+}
+@media (max-height:540px) {
+ :root {--north:max(8px,env(safe-area-inset-top));--south:max(9px,env(safe-area-inset-bottom));--bar:39px;--orb-size:64px}
+ header #weather {height:39px}
+ #catFind {top:calc(var(--north) + var(--bar) + 9px)}
+ #residentFind {top:calc(var(--north) + var(--bar) + 55px)}
+ #dock {height:42px}
+ #rack {padding-block:9px}
+ #rack .rackTitle {display:none}
+ #voiceControls {flex-direction:row;align-items:flex-end;gap:8px}
+ #assistant {gap:6px;max-width:min(334px,calc(100vw - 25px))}
+ #assistant:has(#form:not([hidden])) #voiceControls {display:none}
+ #assistant:has(#form:not([hidden])) {bottom:calc(var(--south) + 47px)}
+ body:has(#rack:not([hidden])) #feed {visibility:hidden}
+ #stream .message:not(.question):not(:last-child) {display:none}
+ #stream .message:has(~.question),#assistant:has(#listening:not([hidden])) #stream {display:none}
+ #stream .message>div {padding:9px 13px;font-size:13px}
+ #stream .choices {margin-top:7px}
+ #stream .choices button {padding:4px 9px}
+ #stream .result {margin-top:4px}
+ #assistant:has(#form:not([hidden])) #stream {display:none}
+}
+@media (max-height:540px) and (max-width:720px) {
+ header .top:has(#residentSettings) .actions .viewbuttons {display:grid;grid-template-columns:1fr 1fr;border-radius:19px;gap:0}
+ #catLeave {right:calc(var(--right) + 78px)}
+ #dock #rackToggle span {display:none}
+ #dock .viewRail select {width:104px;padding-inline:19px 14px}
+}
+@media (prefers-reduced-motion:reduce) {
+ #stream .message:not(.question)>div {animation-delay:0s,7s}
+ #voiceToggle[data-state=listening]::after {animation:none}
+}
+
+/* Keep the speech button in reach below a narrow drawer. */
+@media (max-width:1150px) {
+ body:has(#rack:not([hidden])) #voiceControls {flex-direction:row;gap:7px;align-items:center;min-height:var(--bar)}
+ body:has(#rack:not([hidden])) #voiceToggle {height:var(--bar);width:var(--bar)}
+ body:has(#rack:not([hidden])) #keyboardToggle {margin:0}
+ body:has(#rack:not([hidden])) #feed {margin-bottom:calc(var(--rack-height) + 12px)}
+}
+@media (max-width:545px) {
+ body:has(#rack:not([hidden])) #keyboardToggle {display:none}
+ #dock .viewRail {min-width:0}
+ #dock {max-width:calc(100vw - var(--left) - var(--right) - var(--orb-size) - 7px)}
+ #dock .viewRail label {min-width:0}
+ #dock .viewRail select {max-width:100%}
+ #dock .viewRail button,#rackToggle {flex:none}
+ #form .tools button {min-height:33px}
+}
+@media (max-height:540px) and (max-width:720px) {
+ #assistant {max-width:min(310px,calc(100vw - 100px))}
+ #assistant:has(#listening:not([hidden])) #feed, #assistant:has(#form:not([hidden])) #form, #assistant #stream {margin-right:78px}
+}

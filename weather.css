@@ -1,0 +1,372 @@
+/* Compact city / sky readout; keep the model viewport clear. */
+#weather {
+  --hue: #afb4ce;
+  min-width: 0;
+  flex-shrink: 1;
+  height: 40px;
+  gap: 10px;
+  padding: 0 12px;
+  font-size: 13px;
+  border: 1px solid #ffffff12;
+  background: #ffffff05;
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#weather:hover {
+  background: #ffffff0d;
+  border-color: #ffffff26;
+}
+:is(#weather, #wxDetails)[data-tone='sun'] {
+  --hue: #ffd181;
+}
+:is(#weather, #wxDetails)[data-tone='moon'] {
+  --hue: #c6b1ff;
+}
+:is(#weather, #wxDetails)[data-tone='rain'] {
+  --hue: #96d5ff;
+}
+#wxIcon {
+  display: flex;
+  color: var(--hue);
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--hue) 32%, transparent));
+}
+#wxIcon svg {
+  width: 21px;
+  height: 21px;
+}
+#weather > .ico {
+  width: 13px;
+  color: var(--muted);
+}
+.wxLines,
+.wxTop,
+.wxBottom {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+#wxCity {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 9em;
+  min-width: 0;
+  font-weight: 500;
+}
+#wxTemp {
+  font-weight: 600;
+}
+.wxBottom {
+  color: #c4c5d5;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+#wxPhase {
+  color: var(--hue);
+}
+#wxPhase:not(:empty)::before {
+  content: '·';
+  margin-right: 8px;
+  color: #85869b;
+}
+#wxClock {
+  color: #aeafc6;
+}
+#weather:not([data-note='']) #wxSky {
+  color: #d8b89a;
+}
+#weather:not([data-note='']) #wxClock {
+  display: none;
+}
+#weather:not([data-note='']) .wxBottom {
+  min-width: 0;
+  max-width: 100%;
+}
+#weather:not([data-note='']) #wxSky {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#wxPhase {
+  flex-shrink: 0;
+}
+.top .brand,
+.top .brandSub,
+.top .actions {
+  flex-shrink: 0;
+}
+.wxTop {
+  max-width: 100%;
+}
+#day.manual {
+  border-color: #dac5ff75;
+  background: #b894ff1c;
+}
+#wxDetails {
+  --hue: #bec3df;
+  font-variant-numeric: tabular-nums;
+}
+.wxCard {
+  padding: 18px 18px 14px;
+  border: 1px solid #ffffff13;
+  background:
+    linear-gradient(135deg, #ffffff09, transparent),
+    radial-gradient(
+      ellipse at top right,
+      color-mix(in srgb, var(--hue) 13%, transparent),
+      transparent 76%
+    ),
+    #171824;
+  border-radius: 18px;
+}
+.wxHeading,
+.wxRow,
+#wxSearch,
+.wxNow,
+.wxFacts,
+#wxResults button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.wxHeading b {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 550;
+}
+.wxHeading small {
+  color: var(--hue);
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.wxNow {
+  justify-content: flex-start;
+  gap: 14px;
+  margin: 18px 0 20px;
+  font-size: 15px;
+}
+.wxNow svg {
+  width: 42px;
+  height: 42px;
+  color: var(--hue);
+  stroke-width: 1.35;
+  filter: drop-shadow(0 0 13px color-mix(in srgb, var(--hue) 34%, transparent));
+}
+.wxNow b {
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+.wxNow small {
+  display: block;
+  color: #c9c9d8;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.wxFacts {
+  border-top: 1px solid #ffffff17;
+  padding-top: 14px;
+  color: #bdbed1;
+  font-size: 12px;
+}
+.wxFacts b {
+  font-weight: 500;
+  color: #f5f4fa;
+  margin-left: 3px;
+}
+#wxInfo {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #b8bacd;
+  line-height: 1.6;
+}
+.wxRow,
+#wxSearch {
+  margin-top: 10px;
+}
+.wxRow button,
+#wxSearch button,
+#wxQuery {
+  height: 40px;
+  font-size: 13px;
+  border-radius: 12px;
+  background: #ffffff08;
+  border: 1px solid #ffffff12;
+  flex: 1;
+}
+.wxRow button:not(:disabled):hover,
+#wxResults button:hover {
+  background: #ffffff13;
+}
+.wxRow .ico {
+  width: 16px;
+}
+#wxSync {
+  color: var(--teal);
+  opacity: 1;
+}
+#wxSync:not(:disabled) {
+  background: #ba9bff1a;
+  color: #d3c3ff;
+}
+#wxQuery {
+  min-width: 0;
+  padding: 0 13px;
+  background: #11121c80;
+}
+#wxSearch button {
+  flex: 0 0 74px;
+  background: #bfabff;
+  color: #211932;
+  font-weight: 600;
+}
+#wxResults {
+  max-height: 164px;
+  overflow: auto;
+  color: #bfc1d5;
+  font-size: 13px;
+}
+#wxResults:not(:empty) {
+  margin-top: 10px;
+}
+#wxResults button {
+  padding: 10px 6px;
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#wxResults button b {
+  color: #fff;
+  font-weight: 500;
+}
+#wxResults small {
+  margin-left: auto;
+  text-align: right;
+}
+#wxDetails .wxHelp {
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: #a8abc1;
+}
+#wxDetails .wxHelp + .wxHelp {
+  margin-top: 5px;
+}
+.wxHelp a {
+  color: #c4b3f3;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1100px) {
+  #wxClock {
+    display: none;
+  }
+  .wxLines {
+    flex-direction: column;
+    gap: 1px;
+    align-items: flex-start;
+    line-height: 1.3;
+  }
+  .wxBottom {
+    font-size: 10.5px;
+    gap: 5px;
+  }
+  #wxPhase:not(:empty)::before {
+    margin-right: 5px;
+  }
+  #weather {
+    padding: 0 9px;
+    gap: 7px;
+  }
+  #weather > .ico {
+    display: none;
+  }
+  #wxCity {
+    max-width: 7em;
+  }
+}
+@media (min-width: 611px) and (max-width: 774px) {
+  .topbtn span,
+  .divider {
+    display: none;
+  }
+  .top .topbtn {
+    width: 36px;
+  }
+}
+@media (max-width: 610px) {
+  #weather {
+    height: 40px;
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  #wxIcon svg {
+    width: 17px;
+    height: 17px;
+  }
+  .wxTop {
+    gap: 5px;
+    max-width: 100%;
+  }
+  .wxBottom {
+    font-size: 10px;
+  }
+  .top .brand,
+  .top .actions {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 410px) {
+  .top #who {
+    font-size: 0;
+    gap: 0;
+  }
+  .top .actions {
+    gap: 5px;
+  }
+  .top {
+    gap: 6px;
+  }
+}
+@media (max-width: 359px) {
+  #wxIcon {
+    display: none;
+  }
+  .top .actions button:not(#who) {
+    width: 30px;
+  }
+  .top .brand {
+    gap: 4px;
+  }
+}
+@media (max-width: 390px) {
+  .wxCard {
+    padding: 14px 12px;
+  }
+  .wxFacts {
+    gap: 5px;
+  }
+  .wxFacts b {
+    display: block;
+    margin: 3px 0 0;
+  }
+  .wxNow {
+    gap: 10px;
+  }
+  .wxNow b {
+    font-size: 28px;
+  }
+  .wxNow svg {
+    width: 32px;
+    height: 32px;
+  }
+  .wxRow {
+    gap: 6px;
+  }
+  .wxRow button {
+    font-size: 12px;
+  }
+}
