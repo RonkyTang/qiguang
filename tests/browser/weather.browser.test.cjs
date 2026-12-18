@@ -3,7 +3,8 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const file = pathToFileURL(path.resolve(process.argv[2] || '栖光-实景住宅.html')).href;
+const { DIST_HTML } = require('../paths.cjs');
+const file = pathToFileURL(path.resolve(process.argv[2] || DIST_HTML)).href;
 const epoch = (s) => Date.parse(`2026-12-16T${s}:00Z`) / 1000;
 (async () => {
   const b = await chromium.launch({

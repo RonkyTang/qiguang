@@ -3,7 +3,8 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const { pathToFileURL } = require('node:url');
 const path = require('node:path');
-const file = pathToFileURL(path.resolve(process.argv[2] || '栖光-实景住宅.html')).href;
+const { DIST_HTML } = require('../paths.cjs');
+const file = pathToFileURL(path.resolve(process.argv[2] || DIST_HTML)).href;
 (async () => {
   const b = await chromium.launch({
     executablePath: process.env.CHROME_PATH || undefined,

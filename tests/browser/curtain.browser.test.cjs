@@ -1,6 +1,7 @@
 const { chromium } = require('playwright'),
   assert = require('node:assert/strict');
-const file = require('url').pathToFileURL(process.cwd() + '/栖光-实景住宅.html').href;
+const { DIST_HTML } = require('../paths.cjs');
+const file = require('url').pathToFileURL(process.argv[2] || DIST_HTML).href;
 (async () => {
   const errors = [];
   const b = await chromium.launch({

@@ -1,9 +1,9 @@
-const fs = require('fs');
 const assert = require('node:assert/strict');
+const { readText } = require('./paths.cjs');
 const r = new Function(
-  fs.readFileSync('engine.js', 'utf8') +
+  readText('engine.js') +
     '\n' +
-    fs.readFileSync('cases.js', 'utf8') +
+    readText('cases.js') +
     '\nreturn {runChecks,parse,machine};',
 )();
 const res = r.runChecks();

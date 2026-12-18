@@ -1,7 +1,7 @@
-const assert = require('node:assert/strict'),
-  fs = require('fs');
+const assert = require('node:assert/strict');
+const { readText } = require('./paths.cjs');
 const { machine, defaults } = new Function(
-  fs.readFileSync('engine.js', 'utf8') + '\nreturn {machine, defaults};',
+  readText('engine.js') + '\nreturn {machine, defaults};',
 )();
 const state = (m) => m.s.curtains.map(Number).join('');
 let count = 0;

@@ -1,9 +1,7 @@
 // node work/live/human-nav-test.cjs — no WebGL, DOM, or generated HTML required.
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { readBuffer: read } = require('./paths.cjs');
 const { gunzipSync } = require('node:zlib');
-const read = name => readFileSync(join(__dirname, name));
 const source = read('orbit.js').toString();
 const unpack = new Function(source.slice(source.indexOf('async function unpack('),
   source.indexOf('const packed =')) + '\nreturn unpack')();

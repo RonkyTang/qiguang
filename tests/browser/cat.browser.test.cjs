@@ -5,7 +5,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const file = pathToFileURL(process.argv[2] || path.join(__dirname, '栖光-实景住宅.html')).href;
+const { DIST_HTML } = require('../paths.cjs');
+const file = pathToFileURL(process.argv[2] || DIST_HTML).href;
 const errors = [],
   external = [];
 const frames = (p) =>

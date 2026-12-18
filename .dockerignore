@@ -1,6 +1,9 @@
 *
-!serve.cjs
-!栖光-实景住宅.html
+!server/
+!server/serve.cjs
+!dist/
+!dist/栖光-实景住宅.html
+!voice/
 !voice/README.md
 !voice/asr-route.cjs
 !voice/opencc/

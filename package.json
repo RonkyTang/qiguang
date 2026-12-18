@@ -1,0 +1,15 @@
+{
+  "name": "qiguang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive 3D smart-home simulator with local SenseVoice Chinese voice control, resident routines, and Cancan cat companion.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node tests/run-unit.cjs",
+    "test:engine": "node tests/engine.test.cjs"
+  }
+}

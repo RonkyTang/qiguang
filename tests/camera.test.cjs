@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
+const { readText: read } = require('./paths.cjs');
 const noop = () => {};
 function element() {
   const classes = new Set();
