@@ -17,17 +17,18 @@ if (inContainer && process.argv.includes('--healthcheck')) {
 const asr = inContainer ?
   require('./voice/asr-route.cjs').createAsrRoute(endpoint) : null;
 const html = readFileSync(join(__dirname, '栖光-实景住宅.html'));
-const page = asr ? Buffer.from(html.toString().replace('<head>','<head><meta name="qiguang-asr" content="sensevoice-int8">')
-  .replace('本机中文识别，声音不上传、不保存录音。首次准备需稍候。','本机 Docker · SenseVoice 中文识别，不上传或保存录音。')) : html;
+const page = asr ? Buffer.from(html.toString().replace('<head>','<head><meta name="qiguang-asr" content="sensevoice-int8">')) : html;
 const modelPath = join(__dirname, 'voice', 'model-cn.tar.gz');
 const canServeBrowserModel = !inContainer && require('node:fs').existsSync(modelPath);
 const server = createServer((req, res) => {
-  const host = '127.0.0.1:' + server.address().port;
-  if (asr && req.headers.host === host && req.method === 'POST' && ['/voice/transcribe','/voice/transcribe?partial=1'].includes(req.url)) {
+  const port = server.address().port;
+  const host = req.headers.host;
+  const allowedHost = host === '127.0.0.1:' + port || host === 'localhost:' + port;
+  if (asr && allowedHost && req.method === 'POST' && ['/voice/transcribe','/voice/transcribe?partial=1'].includes(req.url)) {
     void asr(req,res,host);
     return;
   }
-  if (req.headers.host !== host || !['GET', 'HEAD'].includes(req.method) || !['/', ...(canServeBrowserModel ? ['/voice/model-cn.tar.gz'] : [])].includes(req.url)) {
+  if (!allowedHost || !['GET', 'HEAD'].includes(req.method) || !['/', ...(canServeBrowserModel ? ['/voice/model-cn.tar.gz'] : [])].includes(req.url)) {
     res.writeHead(404).end();
     return;
   }

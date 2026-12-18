@@ -51,7 +51,7 @@ const file = pathToFileURL(path.join(__dirname, '栖光-实景住宅.html')).hre
    if(width===390)await shot('栖光-手机布局');
   }
   await click('#voiceToggle');await p.evaluate(()=>mock.result('打开窗',false));
-  assert.equal(await p.innerText('#draft'),'打开窗');assert(await p.isVisible('#privacy'));
+  assert.equal(await p.innerText('#draft'),'打开窗');assert.equal(await p.locator('#privacy').count(),0);
   assert.equal(await p.evaluate(()=>lab.log.length),0);
   await finish('打开窗帘');
   assert.deepEqual(await p.evaluate(()=>[lab.log.length,lab.s.ask.device,document.querySelector('#voiceToggle').dataset.state]),[1,'curtain','idle']);

@@ -21,6 +21,6 @@
 node_modules/
 
 # Generated test output
-screenshots/
+/screenshots/
 playwright-report/
 test-results/

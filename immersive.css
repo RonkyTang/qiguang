@@ -120,11 +120,10 @@ body.three #navReadout,#staticNote {left:var(--left);bottom:calc(var(--south) + 
 #stream .choices button {font-size:13px;padding:7px 12px;border-radius:20px;background:#b698ff1a;border:1px solid #b89bff33;color:#d7c7ff}
 #stream .choices button:hover {background:#b598ff38;color:white}
 #stream .choices [data-say='取消'] {background:transparent;border-color:#ffffff21;color:#c0bece}
-#listening {width:fit-content;max-width:100%;font-size:14px;padding:10px 15px 13px;color:#cfbaff}
+#listening {width:fit-content;max-width:100%;font-size:14px;padding:10px 15px;color:#cfbaff}
 #listening>div {display:flex;align-items:center;gap:9px}
 #draft {font-size:16px;line-height:1.55;overflow-wrap:anywhere;color:white;margin-top:6px;max-height:20dvh;overflow:auto}
 #draft:empty {display:none}
-#privacy {display:block;margin-top:6px;color:#c1bed2;font-size:12px;line-height:1.65}
 #form {width:100%;padding:10px;border-radius:22px;background-color:#191927f5}
 #form .tools {padding:7px 4px 0;gap:4px;flex-wrap:wrap}
 #form .tools button {height:29px;gap:5px;font-size:12px}
