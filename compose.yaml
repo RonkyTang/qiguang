@@ -1,0 +1,24 @@
+name: qiguang-home
+x-local: &local
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+services:
+  asr:
+    <<: *local
+    build: ./voice/sensevoice
+    networks: [voice]
+  web:
+    <<: *local
+    build: .
+    ports:
+      - "127.0.0.1:8756:8756"
+    networks: [default, voice]
+    depends_on:
+      asr:
+        condition: service_healthy
+networks:
+  voice:
+    internal: true
