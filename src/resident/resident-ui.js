@@ -35,22 +35,36 @@ function createResidentUI() {
     if (key === 'volume') return value >= 0 && value <= 1;
     return !choices[key] || Object.hasOwn(choices[key], value);
   }
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    for (const key in values) if (valid(key, saved?.[key])) values[key] = saved[key];
-    // Retire legacy automatic-follow preferences while preserving other saved settings.
-    if (saved && saved.follow !== values.follow)
-      localStorage.setItem(storageKey, JSON.stringify({ ...saved, follow: values.follow }));
-  } catch {} // Storage may be unavailable for a standalone file.
+  const legacyLoad = () => { try { return JSON.parse(localStorage.getItem(storageKey)); } catch { return null; } };
+  let ready = false;
+  const applySaved = (saved) => {
+    let changed = false;
+    for (const key in values) {
+      if (valid(key, saved?.[key]) && values[key] !== saved[key]) {
+        values[key] = saved[key];
+        changed = true;
+      }
+    }
+    if (saved && saved.follow !== values.follow && typeof qiguangConfig === 'undefined') {
+      try { localStorage.setItem(storageKey, JSON.stringify({ ...saved, follow: values.follow })); } catch {}
+    }
+    if (ready && changed) {
+      syncSettings();
+      syncEffects();
+      syncVolume();
+      ui.onChange?.();
+    }
+  };
+  if (typeof qiguangConfig !== 'undefined') qiguangConfig.load('resident', {}).then(applySaved);
+  else applySaved(legacyLoad());
 
   const prefs = new Proxy(values, {
     set(target, key, value) {
       const oldValue = target[key];
       if (oldValue === value || !valid(key, value)) return true;
       target[key] = value;
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(values));
-      } catch {}
+      if (typeof qiguangConfig !== 'undefined') qiguangConfig.save('resident', { ...values }).catch(() => {});
+      else { try { localStorage.setItem(storageKey, JSON.stringify(values)); } catch {} }
       syncSettings(key);
       ui.onChange?.(key, oldValue);
       return true;
@@ -122,7 +136,12 @@ function createResidentUI() {
     `
     <dialog id="residentDialog" aria-labelledby="residentTitle">
       <div class="dtop"><h2 id="residentTitle">住宅设置</h2><button type="button" class="iconbtn" id="residentClose" aria-label="关闭设置" autofocus>${icon('X')}</button></div>
+      <nav class="residentTabs" aria-label="设置分类" role="tablist">
+        <button type="button" role="tab" id="residentGeneralTab" aria-selected="true" aria-controls="residentGeneralPage">常规设置</button>
+        <button type="button" role="tab" id="residentModelTab" aria-selected="false" aria-controls="residentModelPage">大模型配置</button>
+      </nav>
       <div class="dbody">
+        <div id="residentGeneralPage" role="tabpanel" aria-labelledby="residentGeneralTab">
         <p class="residentFallback">当前为静态预览，指令会立即执行。启用 3D 后可设置人物和跟拍。</p>
         <div class="residentControls">
           <section><h3>${icon('MousePointerClick')}执行方式</h3>${segment('mode', '执行方式')}
@@ -148,6 +167,16 @@ function createResidentUI() {
             <p id="residentNotice" role="status"></p>
           </details>
         </div>
+        </div>
+        <section id="residentModelPage" role="tabpanel" aria-labelledby="residentModelTab" hidden>
+          <h3>${icon('Sparkles')}OpenAI 兼容 / DeepSeek 模型</h3>
+          <p>支持 DeepSeek 与 OpenAI Chat Completions 兼容接口，默认自动关闭思考模式。配置保存在本机 SQLite 数据库中，由本地服务代发请求（无需配置浏览器 CORS）。</p>
+          <label class="modelField">Base URL<input id="modelBaseURL" type="url" autocomplete="url" placeholder="https://api.deepseek.com 或 http://localhost:11434/v1" spellcheck="false"></label>
+          <label class="modelField">API Key<input id="modelApiKey" type="password" autocomplete="new-password" placeholder="本地服务无需密钥时可留空"></label>
+          <label class="modelField">模型名称<input id="modelName" autocomplete="off" placeholder="例如 deepseek-chat / deepseek-flash / gpt-4.1-mini"></label>
+          <div class="modelActions"><button type="button" id="modelSave">保存配置</button><button type="button" id="modelTest">测试连接</button><button type="button" id="modelClearKey" hidden>清空密钥</button></div>
+          <p id="modelNotice" role="status" aria-live="polite"></p>
+        </section>
       </div>
     </dialog>`,
   );
@@ -156,13 +185,97 @@ function createResidentUI() {
     daily = $('#residentDaily'),
     notice = $('#residentNotice'),
     controls = dialog.querySelectorAll('[data-pref]');
+  const generalPage = $('#residentGeneralPage'), modelPage = $('#residentModelPage');
+  const generalTab = $('#residentGeneralTab'), modelTab = $('#residentModelTab');
+  const clearKeyBtn = $('#modelClearKey');
+  let keyCleared = false;
+  function paintModelForm(saved) {
+    $('#modelBaseURL').value = saved.baseURL || '';
+    $('#modelApiKey').value = '';
+    $('#modelApiKey').placeholder = saved.hasApiKey ? '已保存密钥（留空保持不变）' : '本地服务无需密钥时可留空';
+    $('#modelName').value = saved.model || '';
+    clearKeyBtn.hidden = !saved.hasApiKey;
+    keyCleared = false;
+  }
+  async function showSettingsPage(model = false) {
+    generalPage.hidden = model;
+    modelPage.hidden = !model;
+    generalTab.setAttribute('aria-selected', String(!model));
+    modelTab.setAttribute('aria-selected', String(model));
+    if (model) {
+      await modelCommand.ready();
+      paintModelForm(modelCommand.settings());
+    }
+  }
+  generalTab.onclick = () => showSettingsPage(false);
+  modelTab.onclick = () => showSettingsPage(true);
+  $('#modelApiKey').oninput = () => {
+    if ($('#modelApiKey').value) keyCleared = false;
+  };
+  clearKeyBtn.onclick = () => {
+    $('#modelApiKey').value = '';
+    $('#modelApiKey').placeholder = '将在保存后清空密钥';
+    clearKeyBtn.hidden = true;
+    keyCleared = true;
+  };
+  function readModelForm() {
+    const saved = modelCommand.settings();
+    const typedKey = $('#modelApiKey').value.trim();
+    return {
+      baseURL: $('#modelBaseURL').value.trim(),
+      model: $('#modelName').value.trim(),
+      apiKey: typedKey,
+      keepApiKey: !typedKey && !keyCleared && !!saved.hasApiKey,
+      clearApiKey: keyCleared && !typedKey,
+    };
+  }
+  $('#modelSave').onclick = async () => {
+    const config = readModelForm();
+    if (!config.baseURL || !config.model) { $('#modelNotice').textContent = '请填写 Base URL 和模型名称。'; return; }
+    try {
+      modelCommand.endpointFor(config.baseURL);
+      const saved = await modelCommand.save(config);
+      paintModelForm(saved);
+      $('#modelNotice').textContent = '配置已保存到 SQLite。';
+    } catch (error) {
+      $('#modelNotice').textContent = error.message || '配置无法保存。';
+    }
+  };
+  $('#modelTest').onclick = async () => {
+    const config = readModelForm();
+    if (!config.baseURL || !config.model) { $('#modelNotice').textContent = '请填写 Base URL 和模型名称。'; return; }
+    const label = $('#modelTest'); label.disabled = true; $('#modelNotice').textContent = '正在测试连接…';
+    try {
+      modelCommand.endpointFor(config.baseURL);
+      const result = await modelCommand.test(config);
+      $('#modelNotice').textContent = `连接成功 · ${result.slice(0, 80)}`;
+    } catch (error) {
+      $('#modelNotice').textContent = error.message;
+    } finally {
+      label.disabled = false;
+    }
+  };
   settings.onclick = () => {
+    showSettingsPage(false);
+    $('#modelNotice').textContent = '';
     notice.textContent = '';
     daily.open = false;
+    dialog.classList.remove('residentClosing');
+    closing = false;
     dialog.showModal();
     dialog.scrollTop = 0;
   };
-  $('#residentClose').onclick = () => dialog.close();
+  let closing = false;
+  function closeDrawer() {
+    if (!dialog.open || closing) return;
+    closing = true;
+    dialog.classList.add('residentClosing');
+    const finish = () => { if (!dialog.open) return; dialog.close(); dialog.classList.remove('residentClosing'); closing = false; };
+    const timer = setTimeout(finish, 340);
+    dialog.addEventListener('transitionend', (event) => { if (event.target === dialog && event.propertyName === 'transform') { clearTimeout(timer); finish(); } }, { once: true });
+  }
+  $('#residentClose').onclick = closeDrawer;
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeDrawer(); });
   // Keep Escape local even when the house or cat has a capture-phase handler.
   window.addEventListener(
     'keydown',
@@ -170,7 +283,7 @@ function createResidentUI() {
       if (dialog.open && event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
         event.stopPropagation();
-        dialog.close();
+        closeDrawer();
       }
     },
     true,
@@ -179,7 +292,7 @@ function createResidentUI() {
     if (e.target === dialog) {
       const b = dialog.getBoundingClientRect();
       if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)
-        dialog.close();
+        closeDrawer();
       return;
     }
     const button = e.target.closest('[data-activity]');
@@ -379,6 +492,7 @@ function createResidentUI() {
       }
     }
   }
+  ready = true;
   syncSettings();
   return ui;
 }

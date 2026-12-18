@@ -7,8 +7,10 @@ const DIST_HTML = path.join(ROOT, 'dist', '栖光-实景住宅.html');
 const FILES = {
   'shell.html': 'src/shell.html',
   'engine.js': 'src/app/engine.js',
+  'config-store.js': 'src/app/config-store.js',
   'cases.js': 'src/app/cases.js',
   'app.js': 'src/app/app.js',
+  'model-command.js': 'src/app/model-command.js',
   'assistant.js': 'src/app/assistant.js',
   'weather.js': 'src/app/weather.js',
   'orbit.js': 'src/scene/orbit.js',

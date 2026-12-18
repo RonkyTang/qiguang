@@ -1,0 +1,141 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { readText } = require('./paths.cjs');
+const proxy = require('../server/model-proxy.cjs');
+const { createConfigDb } = require('../server/config-db.cjs');
+
+(async () => {
+  const api = new Function(readText('model-command.js') + '\nreturn createModelCommand();')();
+
+  // 1. DeepSeek & OpenAI endpoint normalization
+  assert.equal(proxy.endpointFor('https://api.deepseek.com').href, 'https://api.deepseek.com/v1/chat/completions');
+  assert.equal(proxy.endpointFor('https://api.deepseek.com/v1/').href, 'https://api.deepseek.com/v1/chat/completions');
+  assert.equal(proxy.endpointFor('https://api.deepseek.com/v1/chat/completions').href, 'https://api.deepseek.com/v1/chat/completions');
+  assert.equal(api.endpointFor('https://api.deepseek.com').href, 'https://api.deepseek.com/v1/chat/completions');
+  assert.throws(() => proxy.endpointFor('ftp://example.com'), /HTTP 或 HTTPS/);
+  assert.throws(() => proxy.endpointFor('https://user:pass@api.deepseek.com'), /账号、密码/);
+
+  // 2. DeepSeek thinking-disabled payload vs OpenAI reasoning_effort payload
+  assert.equal(proxy.isDeepSeek('https://api.deepseek.com', 'deepseek-chat'), true);
+  assert.equal(proxy.isDeepSeek('https://api.deepseek.com', 'deepseek-flash'), true);
+  assert.equal(proxy.isDeepSeek('https://proxy.example.com/v1', 'deepseek-v4-pro'), true);
+  assert.equal(proxy.isDeepSeek('https://api.openai.com/v1', 'gpt-4.1-mini'), false);
+
+  const dsBody = proxy.buildChatPayload({
+    baseURL: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
+    messages: [{ role: 'user', content: '打开客厅吊灯' }],
+  });
+  assert.deepEqual(dsBody.thinking, { type: 'disabled' });
+  assert.equal('reasoning_effort' in dsBody, false);
+
+  const oaiBody = proxy.buildChatPayload({
+    baseURL: 'https://api.openai.com/v1',
+    model: 'gpt-4.1-mini',
+    messages: [{ role: 'user', content: '打开客厅吊灯' }],
+  });
+  assert.equal(oaiBody.reasoning_effort, 'none');
+  assert.equal('thinking' in oaiBody, false);
+
+  // Client-side payload builder matches server-side proxy
+  assert.deepEqual(api.buildChatPayload({ baseURL: 'https://api.deepseek.com', model: 'deepseek-chat', messages: [] }), {
+    model: 'deepseek-chat',
+    messages: [],
+    temperature: 0,
+    stream: false,
+    thinking: { type: 'disabled' },
+  });
+
+  // 3. Proxy requestChat sends thinking.type=disabled for DeepSeek and retries cleanly on HTTP 400 unsupported param
+  const seen = [];
+  const reply1 = await proxy.requestChat({
+    config: { baseURL: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: 'sk-test' },
+    messages: [{ role: 'user', content: 'OK' }],
+    fetcher: async (url, init) => {
+      seen.push({ url: url.href, auth: init.headers.Authorization, body: JSON.parse(init.body) });
+      return { ok: true, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+    },
+  });
+  assert.equal(reply1, 'OK');
+  assert.equal(seen[0].url, 'https://api.deepseek.com/v1/chat/completions');
+  assert.equal(seen[0].auth, 'Bearer sk-test');
+  assert.deepEqual(seen[0].body.thinking, { type: 'disabled' });
+  assert.equal('reasoning_effort' in seen[0].body, false);
+
+  let retryCount = 0;
+  const reply2 = await proxy.requestChat({
+    config: { baseURL: 'https://api.openai.com/v1', model: 'legacy-model', apiKey: '' },
+    messages: [{ role: 'user', content: 'OK' }],
+    fetcher: async (_url, init) => {
+      retryCount++;
+      const parsed = JSON.parse(init.body);
+      if (retryCount === 1) {
+        assert.equal(parsed.reasoning_effort, 'none');
+        return { ok: false, status: 400, text: async () => 'Unrecognized request argument: reasoning_effort' };
+      }
+      assert.equal('reasoning_effort' in parsed, false);
+      return { ok: true, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+    },
+  });
+  assert.equal(reply2, 'OK');
+  assert.equal(retryCount, 2);
+
+  // 4. Action JSON parsing, markdown fence stripping, device name alignment, and strict validation
+  const valid = api.parseResponse('```json\n{"actions":[{"kind":"set","targets":["客厅吊灯"],"op":"on"}],"reply":"好的"}\n```');
+  assert.equal(valid.actions[0].targets[0], '客厅吊灯');
+
+  const coveExact = api.parseResponse('{"actions":[{"kind":"set","targets":["客餐厅灯带"],"op":"level","amount":40}],"reply":"好的"}');
+  assert.equal(coveExact.actions[0].targets[0], '客餐厅灯带');
+
+  const coveAlias = api.parseResponse('{"actions":[{"kind":"set","targets":["客厅灯带"],"op":"off"}],"reply":"好的"}');
+  assert.equal(coveAlias.actions[0].targets[0], '客餐厅灯带');
+
+  assert.throws(() => api.parseResponse('not json'), /格式不正确/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["不存在的设备"],"op":"on"}],"reply":""}'), /未知设备/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["客厅窗帘"],"op":"level","amount":50}],"reply":""}'), /窗帘/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["客厅音响"],"op":"level","amount":50}],"reply":""}'), /音响/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["客厅吊灯","客厅窗帘"],"op":"on"}],"reply":""}'), /混用/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["客厅空调"],"op":"level","amount":12}],"reply":""}'), /16 到 30/);
+
+  // 5. Engine submitAction validation & device alignment
+  const engine = new Function(readText('engine.js') + '\nreturn machine();')();
+  const before = engine.s.dev.slice();
+  engine.submitAction('打开客厅吊灯', { kind: 'set', targets: ['客厅吊灯'], op: 'on' });
+  assert(engine.s.dev[6] > 0);
+  engine.submitAction('关闭客厅灯带', { kind: 'set', targets: ['客厅灯带'], op: 'off' });
+  assert.equal(engine.s.dev[0], 0);
+  const changed = engine.s.dev.slice();
+  engine.submitAction('bad result', { kind: 'set', targets: ['shell command'], op: 'on' });
+  assert.deepEqual(engine.s.dev, changed);
+  engine.submitAction('bad speaker op', { kind: 'set', targets: ['客厅音响'], op: 'level', amount: 50 });
+  assert.deepEqual(engine.s.dev, changed);
+  engine.submitAction('mixed targets', { kind: 'set', targets: ['客厅吊灯', '客厅窗帘'], op: 'off' });
+  assert.deepEqual(engine.s.dev, changed);
+  assert.deepEqual(engine.s.curtains, [false, false, false]);
+  assert.notDeepEqual(engine.s.dev, before);
+
+  // 6. SQLite config persistence
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qiguang-db-'));
+  const dbPath = path.join(tmpDir, 'test.sqlite');
+  try {
+    const db1 = createConfigDb(dbPath);
+    assert.equal(db1.get('model'), null);
+    db1.set('model', { baseURL: 'https://api.deepseek.com', model: 'deepseek-chat', apiKey: 'secret' });
+    db1.set('resident', { mode: 'instant', speed: 2 });
+    db1.close();
+
+    const db2 = createConfigDb(dbPath);
+    assert.deepEqual(db2.get('model'), { baseURL: 'https://api.deepseek.com', model: 'deepseek-chat', apiKey: 'secret' });
+    assert.deepEqual(db2.get('resident'), { mode: 'instant', speed: 2 });
+    db2.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  console.log('PASS model command, DeepSeek thinking-off proxy, engine submitAction, and SQLite config');
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

@@ -1,6 +1,8 @@
 *
 !server/
 !server/serve.cjs
+!server/config-db.cjs
+!server/model-proxy.cjs
 !dist/
 !dist/栖光-实景住宅.html
 !voice/

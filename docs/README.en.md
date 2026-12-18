@@ -107,6 +107,18 @@ The script checks your Docker environment, builds and starts both `web` (fronten
 
 ---
 
+### 4. Natural-language model commands and settings
+
+- The top-right settings open a wide drawer with a dedicated model configuration page. Enter an OpenAI-compatible Chat Completions Base URL, API key, and model name, then test the connection.
+- Configuration is stored only in this browser. Local model endpoints are supported; the local service must allow browser CORS requests.
+- Final speech transcripts and typed commands share the same multilingual model interpretation path, including compound requests. Model output is restricted to known simulated-device actions and still passes through existing permissions and state handling. No device changes occur when configuration is missing or parsing/connection fails.
+
+### 5. SQLite configuration persistence
+
+- Resident preferences and model settings are stored in the web container’s SQLite database; browser `localStorage` is not the primary store.
+- Docker Compose keeps `/app/data/qiguang.sqlite` in the `qiguang-data` persistent volume, so settings survive restarts and image updates.
+- Model requests explicitly disable reasoning with `reasoning_effort: "none"`; the prompt also requires only restricted JSON without a chain of thought.
+
 ## Voice Command Examples
 
 Click the glowing **orb** at the bottom right to speak a Mandarin command (auto-sends on pause), or click the keyboard button beside it to type commands, inspect logs, or arm fault simulation.

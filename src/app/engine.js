@@ -354,8 +354,8 @@ function machine() {
       ],
     );
   }
-  function submit(text, queue = null, magic = true) {
-    let p = parse(text, s.ask, s.last);
+  function submit(text, queue = null, magic = true, resolved = null) {
+    let p = resolved || parse(text, s.ask, s.last);
     const had = !!s.ask;
     closeQuestion(p.resumed);
     s.ask = null;
@@ -512,5 +512,38 @@ function machine() {
     }
     return e;
   }
-  return { s, log, submit, role };
+  function submitAction(text, action, queue = null, magic = true) {
+    const names = controlNames;
+    const normalizeTarget = (target) => (target === '客厅灯带' ? '客餐厅灯带' : target);
+    const targetIds = Array.isArray(action?.targets)
+      ? [...new Set(action.targets.map((target) => names.indexOf(normalizeTarget(target))))]
+      : [];
+    const allowedOps = ['on', 'off', 'up', 'down', 'level'];
+    if (action?.kind === 'query') {
+      if (!targetIds.length || targetIds.some((id) => id < 0))
+        return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回了未知的查询目标，未执行。' });
+      return submit(text, queue, magic, { kind: 'query', ids: targetIds });
+    }
+    if (action?.kind === 'ask' && ['light', 'curtain'].includes(action.device) && allowedOps.includes(action.op)) {
+      if (action.op === 'level' && (!Number.isFinite(action.amount) || action.amount < 0 || action.amount > 100))
+        return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回的亮度数值无效，未执行。' });
+      return submit(text, queue, magic, { kind: 'ask', device: action.device, op: action.op, amount: action.amount });
+    }
+    if (action?.kind !== 'set' || !targetIds.length || targetIds.some((id) => id < 0) || !allowedOps.includes(action.op))
+      return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回的动作无效或目标不受支持，未执行。' });
+    const hasCurtain = targetIds.some((id) => id >= Names.length);
+    const hasDevice = targetIds.some((id) => id < Names.length);
+    if (hasCurtain && hasDevice)
+      return submit(text, queue, magic, { kind: 'invalid', msg: '窗帘与灯具/家电需分条执行，未执行。' });
+    if (hasCurtain && !['on', 'off'].includes(action.op))
+      return submit(text, queue, magic, { kind: 'invalid', msg: '窗帘仅支持打开、关闭或查询，未执行。' });
+    if (targetIds.includes(11) && !['on', 'off'].includes(action.op))
+      return submit(text, queue, magic, { kind: 'invalid', msg: '音响只支持播放或暂停。' });
+    if (action.op === 'level' && (!Number.isFinite(action.amount) || action.amount < 0 || action.amount > 100))
+      return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回的数值无效，未执行。' });
+    if (targetIds.includes(10) && action.op === 'level' && (action.amount < 16 || action.amount > 30))
+      return submit(text, queue, magic, { kind: 'invalid', msg: '空调可设为 16 到 30°C。请换一个温度。' });
+    return submit(text, queue, magic, { kind: 'set', ids: targetIds, op: action.op, amount: action.amount });
+  }
+  return { s, log, submit, submitAction, role };
 }

@@ -6,6 +6,7 @@ const suites = [
   'curtain.test.cjs',
   'speech.test.cjs',
   'assistant.test.cjs',
+  'model-command.test.cjs',
   'camera.test.cjs',
   'human-nav.test.cjs',
   'resident.test.cjs',

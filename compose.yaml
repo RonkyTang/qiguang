@@ -16,9 +16,16 @@ services:
     ports:
       - "127.0.0.1:8756:8756"
     networks: [default, voice]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - qiguang-data:/app/data
     depends_on:
       asr:
         condition: service_healthy
 networks:
   voice:
     internal: true
+
+volumes:
+  qiguang-data:
