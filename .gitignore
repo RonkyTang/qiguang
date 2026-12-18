@@ -1,0 +1,29 @@
+# Personal scene data and generated private builds
+scene.h
+model.gz
+*.raw
+*.webp
+*.html
+!shell.html
+resident.*
+cancan.*
+coat.*
+栖光-实景住宅.html
+栖光-模拟语音演示.html
+
+# Local runtime secrets and machine configuration
+.env
+.env.*
+!.env.example
+*.plist
+*.command
+.DS_Store
+
+# Voice model weights and local recordings
+*.onnx
+*.bin
+*.tar.gz
+*.wav
+*.aiff
+*.mov
+*.mp4
