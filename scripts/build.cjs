@@ -33,7 +33,7 @@ const parts = {
     .map(get)
     .join('\n'),
   '/*WEATHER*/': get('src/app/weather.js'),
-  '/*ENGINE*/': ['src/app/engine.js', 'src/resident/resident-queue.js'].map(get).join('\n'),
+  '/*ENGINE*/': ['src/app/config-store.js', 'src/app/engine.js', 'src/resident/resident-queue.js'].map(get).join('\n'),
   '/*CASES*/': get('src/app/cases.js'),
   '/*OPTICS*/': get('src/scene/optics.js'),
   '/*ORBIT*/':
@@ -55,6 +55,7 @@ const parts = {
     'src/speech/local-speech.js',
     'src/speech/asr-speech.js',
     'src/speech/speech.js',
+    'src/app/model-command.js',
     'src/app/assistant.js',
     'src/app/app.js',
   ]

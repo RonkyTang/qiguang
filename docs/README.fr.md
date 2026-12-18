@@ -107,6 +107,18 @@ Le script vérifie Docker, construit et démarre les conteneurs `web` et `asr`, 
 
 ---
 
+### 4. Commandes en langage naturel et paramètres du modèle
+
+- Le bouton des paramètres ouvre un panneau latéral élargi avec une page dédiée au modèle. Saisissez l’URL de base, la clé API et le nom du modèle pour Chat Completions compatible OpenAI, puis testez la connexion.
+- La configuration reste enregistrée uniquement dans ce navigateur. Les services de modèles locaux sont pris en charge, sous réserve d’autoriser les requêtes CORS du navigateur.
+- Les transcriptions vocales finales et les commandes saisies utilisent le même chemin d’interprétation multilingue, y compris pour les demandes composées. Les réponses sont limitées aux actions simulées connues et passent toujours par les contrôles existants de permissions et d’état. Aucune modification n’est appliquée en cas de configuration absente ou d’échec.
+
+### 5. Persistance de la configuration avec SQLite
+
+- Les préférences du résident et les paramètres du modèle sont enregistrés dans la base SQLite du conteneur web ; `localStorage` n’est pas le stockage principal.
+- Docker Compose conserve `/app/data/qiguang.sqlite` dans le volume persistant `qiguang-data`, afin de préserver les paramètres après redémarrage ou mise à jour de l’image.
+- Les requêtes du modèle désactivent explicitement le raisonnement avec `reasoning_effort: "none"` et demandent uniquement un JSON contrôlé, sans sortie de raisonnement.
+
 ## Exemples de commandes vocales
 
 Cliquez sur l’**orbe lumineux** en bas à droite pour prononcer une commande en mandarin (envoi automatique après une pause), ou utilisez le bouton clavier à côté pour saisir du texte et consulter l’historique.

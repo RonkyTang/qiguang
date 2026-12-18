@@ -220,5 +220,12 @@ function createAssistant() {
   document.addEventListener('fullscreenchange',updateFullscreen);
   document.addEventListener('webkitfullscreenchange',updateFullscreen);
   updateFullscreen();
-  return {sync,dismiss};
+  return {
+    sync,
+    dismiss,
+    announce(text, kind = 'answer') {
+      const html = kind === 'answer' ? `<div class="reply">${escapeHTML(text)}</div>` : escapeHTML(text);
+      return post(html, kind);
+    },
+  };
 }

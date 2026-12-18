@@ -1,3 +1,4 @@
+const modelCommand = createModelCommand();
 let lab = machine(),
   showPins = true,
   toastTimer,
@@ -305,7 +306,8 @@ function render() {
   assistant.sync();
   updateTour();
 }
-function say(t, auto = false) {
+let saySeq = 0;
+async function say(t, auto = false) {
   t = t.trim();
   if (!t) return;
   if (!auto && tour) {
@@ -315,8 +317,47 @@ function say(t, auto = false) {
   if (review) exitReview();
   if (/音响|音乐|音箱/.test(t)) unlock();
   if (!auto) assistant.dismiss();
-  submitCommand(t);
-  render();
+  if (auto) {
+    submitCommand(t);
+    render();
+    return;
+  }
+  const seq = ++saySeq;
+  await modelCommand.ready();
+  if (seq !== saySeq) return;
+  if (!modelCommand.validConfig(modelCommand.settings())) {
+    assistant.announce('请先打开右上角设置，在“大模型配置”中填写并保存模型连接信息。');
+    return;
+  }
+  const pending = assistant.announce('小栖正在理解…');
+  try {
+    const current = camera?.curtains;
+    if (current) lab.s.curtains = current;
+    const context = {
+      devices: Object.fromEntries(Names.map((n, i) => [n, valueText(i, lab.s.dev[i])])),
+      curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
+      role: lab.s.role ? 'guest' : 'owner',
+      pendingQuestion: lab.s.ask,
+    };
+    const result = await modelCommand.resolve(t, context);
+    pending?.remove();
+    if (seq !== saySeq || review || tour) return;
+    if (!result.actions.length) {
+      assistant.announce(result.reply || '我还不确定要操作什么，请换种说法。');
+      return;
+    }
+    if (result.reply) assistant.announce(result.reply);
+    for (const action of result.actions) {
+      const liveCurtains = camera?.curtains;
+      if (liveCurtains) lab.s.curtains = liveCurtains;
+      lab.submitAction(t, action, actorMode() ? residentQueue : null, residentUI.prefs.magic);
+      if (actorMode()) camera.resident.sync();
+      render();
+    }
+  } catch (error) {
+    pending?.remove();
+    if (seq === saySeq) assistant.announce(error.message || '模型解析失败，设备状态未改变。');
+  }
 }
 $('#form').onsubmit = (e) => {
   e.preventDefault();
@@ -413,8 +454,9 @@ function device(i) {
           ? '暂停音乐'
           : '播放轻音乐'
         : `${name}调到${$('#slider').value}${i === 10 ? '度' : '%'}`;
+    if (i === 11) unlock();
     modal.close();
-    say(text);
+    directSwitch(text);
   };
 }
 function examples() {
@@ -505,9 +547,16 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   const d = b.dataset;
   if (d.say !== undefined) {
+    const direct = !!b.closest('#stream, #modal .dialogrow');
     $('#historyDialog').close();
     if (modal.open) modal.close();
-    say(d.say);
+    if (direct) {
+      if (review) exitReview();
+      if (/音响|音乐|音箱/.test(d.say)) unlock();
+      directSwitch(d.say);
+    } else {
+      say(d.say);
+    }
   }
   if (d.device != null) device(+d.device);
   if (d.step) showSteps(lab.log.find((m) => m.id === +d.step));
@@ -527,7 +576,7 @@ document.addEventListener('keydown', (e) => {
   else if (!curtainPanel.hidden && (curtainPanel.contains(e.target) || e.target === curtainToggle)) {
     curtainToggle.click();
     curtainToggle.focus();
-  } else if (lab.s.ask) say('取消');
+  } else if (lab.s.ask) directSwitch('取消');
 });
 // Delays pace the narration only; every demonstrated action is synchronous.
 const walk = [
