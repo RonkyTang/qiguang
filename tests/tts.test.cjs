@@ -151,6 +151,12 @@ const { extractStreamedReply } = new Function(readText('model-command.js') + '\n
   });
   assert.deepEqual(matchWakeWord('はい、ミヤ。'), { lang: 'ja', wakeText: 'Hi Miya', command: '' });
   assert.deepEqual(matchWakeWord('하이 미야'), { lang: 'ko', wakeText: 'Hi Miya', command: '' });
+  assert.deepEqual(matchWakeWord('Bonjour Miya'), { lang: 'fr', wakeText: 'Bonjour Miya', command: '' });
+  assert.deepEqual(matchWakeWord('Salut Miya, allume la lumière'), {
+    lang: 'fr',
+    wakeText: 'Salut Miya',
+    command: 'allume la lumière',
+  });
   assert.deepEqual(matchWakeWord('hi mia'), { lang: 'en', wakeText: 'Hi Miya', command: '' });
   assert.deepEqual(matchWakeWord('Hi MIer.'), { lang: 'en', wakeText: 'Hi Miya', command: '' });
   assert.deepEqual(matchWakeWord('Hi Mia。'), { lang: 'en', wakeText: 'Hi Miya', command: '' });

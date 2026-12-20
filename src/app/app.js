@@ -460,7 +460,7 @@ function renderHistory() {
         .reverse()
         .map(
           (e) =>
-            `<article class="record"><div class="hdr"><small>#${String(e.id).padStart(2, '0')}　${Roles[e.role]}</small>${result(e, false)}</div><strong>${escapeHTML(e.text)}</strong><p>${escapeHTML(e.msg)}</p><div class="hdr"><details ${e === log.at(-1) ? 'open' : ''}><summary>判定过程</summary>${steps(e)}</details></div><button data-review="${e.id}" class="more pill" style="margin-top:13px;padding:5px 9px;font-size:12px">${icon('Eye')}回看此刻</button></article>`,
+            `<article class="record"><div class="hdr"><small>#${String(e.id).padStart(2, '0')}　${Roles[e.role]}</small>${result(e, false)}</div><strong>${escapeHTML(e.displayText || e.text)}</strong><p>${escapeHTML(e.displayMsg || e.msg)}</p><div class="hdr"><details ${e === log.at(-1) ? 'open' : ''}><summary>${labelsI18n[e.lang]?.detail || '判定过程'}</summary>${steps(e)}</details></div><button data-review="${e.id}" class="more pill" style="margin-top:13px;padding:5px 9px;font-size:12px">${icon('Eye')}回看此刻</button></article>`,
         )
         .join('');
   if ($('#export'))
@@ -517,6 +517,43 @@ const thinkingLabels = {
   ko: 'Miya가 생각하고 있어요…',
   fr: 'Miya réfléchit…',
 };
+const fallbackMessages = {
+  noConfig: {
+    zh: '请先打开右上角设置，在“大模型配置”中填写并保存模型连接信息。',
+    en: 'Please open Settings in the top-right corner and save your LLM configuration first.',
+    ja: '右上の設定から「モデル設定」を開き、接続情報を保存してください。',
+    ko: '오른쪽 위 설정에서 모델 연결 정보를 먼저 입력하고 저장해 주세요.',
+    fr: 'Veuillez ouvrir les paramètres en haut à droite et enregistrer votre configuration de modèle.',
+  },
+  unsure: {
+    zh: '我还不确定要操作什么，请换种说法。',
+    en: "I'm not sure what to do. Could you say that another way?",
+    ja: 'よく分かりませんでした。別の言い方で教えていただけますか？',
+    ko: '무엇을 도와드릴지 잘 모르겠어요. 다시 말씀해 주시겠어요?',
+    fr: 'Je ne suis pas sûre de comprendre. Pouvez-vous reformuler ?',
+  },
+  error: {
+    zh: '模型解析失败，设备状态未改变。',
+    en: 'Could not process that request. No devices were changed.',
+    ja: 'リクエストを処理できませんでした。デバイスの状態は変更されていません。',
+    ko: '요청을 처리하지 못했어요. 기기 상태는 변경되지 않았습니다.',
+    fr: 'Impossible de traiter cette demande. Aucun appareil n’a été modifié.',
+  },
+  network: {
+    zh: '无法连接模型服务，请检查设置与网络。',
+    en: 'Unable to reach the model service. Please check your settings and network.',
+    ja: 'モデルサービスに接続できません。設定とネットワークをご確認ください。',
+    ko: '모델 서비스에 연결할 수 없어요. 설정과 네트워크를 확인해 주세요.',
+    fr: 'Impossible de joindre le service du modèle. Vérifiez vos paramètres et votre réseau.',
+  },
+};
+function localizeModelError(rawMessage, lang) {
+  const m = String(rawMessage || '');
+  if (!lang || lang === 'zh') return m || fallbackMessages.error.zh;
+  if (/无法连接|代理|HTTP|网络/.test(m)) return fallbackMessages.network[lang] || fallbackMessages.network.en;
+  if (/模型配置|Base URL/.test(m)) return fallbackMessages.noConfig[lang] || fallbackMessages.noConfig.en;
+  return fallbackMessages.error[lang] || fallbackMessages.error.en;
+}
 async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) {
   t = t.trim();
   if (!t) return;
@@ -552,6 +589,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
           zh: '我在呢，我是小栖，请问有什么可以帮您？',
           ja: 'はい、Miyaです。何かお手伝いしましょうか？',
           ko: '네, Miya예요. 무엇을 도와드릴까요?',
+          fr: 'Bonjour ! Je suis Miya, comment puis-je vous aider ?',
           en: "Hi! I'm Miya. How can I help?",
         }[wakeHit.lang] || "Hi! I'm Miya. How can I help?";
         assistant.announce(greet);
@@ -580,9 +618,9 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
   await modelCommand.ready();
   if (seq !== saySeq) return;
   if (!modelCommand.validConfig(modelCommand.settings())) {
-    const msg = '请先打开右上角设置，在“大模型配置”中填写并保存模型连接信息。';
+    const msg = fallbackMessages.noConfig[activeLang] || fallbackMessages.noConfig.zh;
     assistant.announce(msg);
-    tts.speak(msg);
+    tts.speak(msg, { lang: activeLang });
     return;
   }
   const pending = assistant.announce(thinkingLabels[activeLang] || thinkingLabels.zh);
@@ -662,7 +700,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       return;
     }
     if (!result.actions.length) {
-      const replyText = result.reply || (activeLang === 'zh' ? '我还不确定要操作什么，请换种说法。' : "I'm not sure what to do. Could you say that another way?");
+      const replyText = result.reply || fallbackMessages.unsure[activeLang] || fallbackMessages.unsure.en;
       assistant.update(pending, replyText);
       recordTurn(t, replyText);
       if (!spokeReply) tts.speak(replyText, { lang: activeLang });
@@ -725,9 +763,9 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       pending?.remove();
       return;
     }
-    const msg = error.message || '模型解析失败，设备状态未改变。';
+    const msg = localizeModelError(error?.message, activeLang);
     assistant.update(pending, msg);
-    if (seq === saySeq && !spokeReply) tts.speak(msg);
+    if (seq === saySeq && !spokeReply) tts.speak(msg, { lang: activeLang });
   } finally {
     if (activeController === controller) activeController = null;
   }
@@ -751,9 +789,10 @@ $('#fault').onclick = () => {
   toast(lab.s.fault ? '下一次实际变更会失败一次。查询和追问不会消耗它。' : '已取消故障模拟');
 };
 function showSteps(e) {
+  const titlePrefix = { en: 'Command #', ja: 'コマンド #', ko: '명령 #', fr: 'Commande #' }[e.lang] || '指令 #';
   dialog(
-    '指令 #' + e.id,
-    `<p>“${escapeHTML(e.text)}”</p><div style="margin-top:9px">${result(e, false)}</div>${steps(e)}`,
+    titlePrefix + e.id,
+    `<p>“${escapeHTML(e.displayText || e.text)}”</p><div style="margin-top:9px">${result(e, false)}</div>${steps(e)}`,
   );
 }
 modal.onclose = () => {

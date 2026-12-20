@@ -28,6 +28,9 @@ const JA_WAKE_RE =
 const KO_WAKE_RE =
   /^(?:하이|헤이|아이)[\s,，。.!?！？]*(?:미야|미아|미어|메야|마야|miya|mia)(?:[\s,，。.!?！？]+([\s\S]*)|$)/iu;
 
+const FR_WAKE_RE =
+  /^(?:bonjour|salut)[\s,，。.!?！？\-']*(?:miya|mia|meya)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
+
 const FRENCH_DIALOG_HINT =
   /[àâäçéèêëîïôöùûüÿœæÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ]|\b(bonjour|bonsoir|merci|salut|oui|non|rien|voilà|d'accord|lumière|lumières|rideau|rideaux|salon|chambre|cuisine|fermer|ouvrir|allumer|éteindre|climatisation|musique|c'est|j'ai)\b/i;
 
@@ -64,6 +67,12 @@ function matchWakeWord(rawText) {
 
   m = text.match(KO_WAKE_RE);
   if (m) return { lang: 'ko', wakeText: 'Hi Miya', command: cleanCmd(m[1]) };
+
+  m = text.match(FR_WAKE_RE);
+  if (m) {
+    const greet = /^salut/i.test(text) ? 'Salut Miya' : 'Bonjour Miya';
+    return { lang: 'fr', wakeText: greet, command: cleanCmd(m[1]) };
+  }
 
   m = text.match(EN_WAKE_RE);
   if (m) {

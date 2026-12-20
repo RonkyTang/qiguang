@@ -224,6 +224,108 @@ function createAssistant() {
     ko: { idle: '', starting: '음성 준비 중…', listening: '듣고 있어요…', processing: '인식 중…' },
     fr: { idle: '', starting: 'Préparation vocale…', listening: 'À l’écoute…', processing: 'Reconnaissance…' },
   };
+  const uiI18n = {
+    zh: {
+      typeIn: '改用打字',
+      orbActive: '再点结束 · Esc 取消',
+      orbWake: '语音唤醒待命中（说“你好 小栖” / “嗨 小栖” / “Hi Miya”）· 点击直接说话',
+      orbIdle: '点击说话',
+      ariaActive: '结束语音输入',
+      ariaIdle: '小栖 / Miya，点击说话',
+    },
+    en: {
+      typeIn: 'Type instead',
+      orbActive: 'Click to finish · Esc to cancel',
+      orbWake: 'Wake word ready (“Hi Miya”) · Click to speak',
+      orbIdle: 'Click to speak',
+      ariaActive: 'Stop voice input',
+      ariaIdle: 'Miya, click to speak',
+    },
+    ja: {
+      typeIn: 'テキスト入力',
+      orbActive: '再クリックで終了 · Esc でキャンセル',
+      orbWake: 'ウェイクワード待機中（「Hi Miya」）· クリックして話す',
+      orbIdle: 'クリックして話す',
+      ariaActive: '音声入力を終了',
+      ariaIdle: 'Miya、クリックして話す',
+    },
+    ko: {
+      typeIn: '키보드로 입력',
+      orbActive: '다시 클릭해 종료 · Esc 취소',
+      orbWake: '음성 호출 대기 중 (“Hi Miya”) · 클릭해서 말하기',
+      orbIdle: '클릭해서 말하기',
+      ariaActive: '음성 입력 종료',
+      ariaIdle: 'Miya, 클릭해서 말하기',
+    },
+    fr: {
+      typeIn: 'Saisir au clavier',
+      orbActive: 'Cliquer pour terminer · Échap pour annuler',
+      orbWake: 'Réveil vocal prêt (« Hi Miya ») · Cliquer pour parler',
+      orbIdle: 'Cliquer pour parler',
+      ariaActive: 'Arrêter la saisie vocale',
+      ariaIdle: 'Miya, cliquer pour parler',
+    },
+  };
+  function localizeSpeechError(message, lang) {
+    if (!lang || lang === 'zh') return message;
+    const m = String(message || '');
+    const map = {
+      en: {
+        silence: 'Didn’t hear anything. Please move closer to the mic and try again.',
+        retry: 'Couldn’t recognize that clearly. Please try again.',
+        permission: 'Microphone permission is required. Please allow access in your browser settings.',
+        mic: 'Unable to access the microphone. Check your device or other apps.',
+        busy: 'Voice recognition is busy. Please try again in a moment.',
+        aborted: 'Voice recognition was interrupted. Please try again.',
+        unsupported: 'Voice recognition is not supported in this browser. Please type instead.',
+        timeout: 'Voice recognition timed out. Please try again.',
+        fallback: 'Voice recognition is temporarily unavailable. Please try again or type.',
+      },
+      ja: {
+        silence: '声が聞き取れませんでした。マイクに近づいてもう一度お試しください。',
+        retry: 'うまく認識できませんでした。もう一度お話しください。',
+        permission: 'マイクの権限が必要です。ブラウザの設定で許可してください。',
+        mic: 'マイクを使用できません。接続や他のアプリを確認してください。',
+        busy: '音声認識が混み合っています。少し待ってからもう一度お試しください。',
+        aborted: '音声認識が中断されました。もう一度お試しください。',
+        unsupported: 'このブラウザは音声認識に対応していません。テキスト入力をご利用ください。',
+        timeout: '音声認識がタイムアウトしました。もう一度お試しください。',
+        fallback: '音声認識を一時的に利用できません。テキスト入力をお試しください。',
+      },
+      ko: {
+        silence: '음성이 들리지 않았어요. 마이크에 가까이 대고 다시 말씀해 주세요.',
+        retry: '음성을 정확히 인식하지 못했어요. 다시 말씀해 주세요.',
+        permission: '마이크 권한이 필요합니다. 브라우저 설정에서 허용해 주세요.',
+        mic: '마이크를 사용할 수 없어요. 연결 상태나 다른 앱을 확인해 주세요.',
+        busy: '음성 인식이 사용 중이에요. 잠시 후 다시 시도해 주세요.',
+        aborted: '음성 인식이 중단되었어요. 다시 시도해 주세요.',
+        unsupported: '이 브라우저는 음성 인식을 지원하지 않아요. 키보드로 입력해 주세요.',
+        timeout: '음성 인식 시간이 초과되었어요. 다시 시도해 주세요.',
+        fallback: '음성 인식을 일시적으로 사용할 수 없어요. 다시 시도하거나 입력해 주세요.',
+      },
+      fr: {
+        silence: 'Aucun son détecté. Rapprochez-vous du micro et réessayez.',
+        retry: 'Je n’ai pas bien compris. Veuillez répéter.',
+        permission: 'L’accès au micro est requis. Autorisez-le dans votre navigateur.',
+        mic: 'Impossible d’utiliser le micro. Vérifiez votre appareil.',
+        busy: 'La reconnaissance vocale est occupée. Réessayez dans un instant.',
+        aborted: 'La reconnaissance vocale a été interrompue. Veuillez réessayer.',
+        unsupported: 'La reconnaissance vocale n’est pas prise en charge. Utilisez le clavier.',
+        timeout: 'Délai dépassé pour la reconnaissance vocale. Veuillez réessayer.',
+        fallback: 'Reconnaissance vocale indisponible. Réessayez ou saisissez votre message.',
+      },
+    }[lang];
+    if (!map) return message;
+    if (/没有听到/.test(m)) return map.silence;
+    if (/没能确认/.test(m)) return map.retry;
+    if (/麦克风权限|未允许/.test(m)) return map.permission;
+    if (/无法使用麦克风/.test(m)) return map.mic;
+    if (/正忙|暂时忙/.test(m)) return map.busy;
+    if (/中断/.test(m)) return map.aborted;
+    if (/不支持语音识别/.test(m)) return map.unsupported;
+    if (/超时/.test(m)) return map.timeout;
+    return map.fallback;
+  }
   function paintSpeechState(state = speech.state) {
     const table = speechLabels[dialogLang] || speechLabels.zh;
     $('#speechState').textContent = table[state] || '';
@@ -231,16 +333,14 @@ function createAssistant() {
   function setDialogLang(lang) {
     if (!lang || !speechLabels[lang] || dialogLang === lang) return;
     dialogLang = lang;
+    updateOrbTitle();
     if (speech.state !== 'idle') paintSpeechState(speech.state);
   }
   function updateOrbTitle(state = speech.state) {
     const active = state !== 'idle';
-    voice.title = active
-      ? '再点结束 · Esc 取消'
-      : wakeState === 'armed'
-        ? '语音唤醒待命中（说“你好 小栖” / “嗨 小栖” / “Hi Miya”）· 点击直接说话'
-        : '点击说话';
-    voice.setAttribute('aria-label', active ? '结束语音输入' : '小栖 / Miya，点击说话');
+    const t = uiI18n[dialogLang] || uiI18n.zh;
+    voice.title = active ? t.orbActive : wakeState === 'armed' ? t.orbWake : t.orbIdle;
+    voice.setAttribute('aria-label', active ? t.ariaActive : t.ariaIdle);
   }
   const speech = createSpeechController({
     onState(state) {
@@ -276,7 +376,9 @@ function createAssistant() {
       followUpListen = false;
       if (document.hidden || review || tour) return;
       if (wasFollowUp && /没有听到|中断/.test(message)) return;
-      post(`<div class="reply">${escapeHTML(message)}<div class="choices"><button data-type-in>${icon('MessageSquare')}改用打字</button></div></div>`);
+      const t = uiI18n[dialogLang] || uiI18n.zh;
+      const shown = localizeSpeechError(message, dialogLang);
+      post(`<div class="reply">${escapeHTML(shown)}<div class="choices"><button data-type-in>${icon('MessageSquare')}${t.typeIn}</button></div></div>`);
       if (!speech.supported) show(keyboard);
     }
   });
@@ -307,6 +409,7 @@ function createAssistant() {
         zh: '我在，请说。',
         ja: 'はい、Miyaです。どうぞ。',
         ko: '네, Miya예요. 말씀하세요.',
+        fr: 'Oui, je suis Miya. Je vous écoute.',
         en: "I'm here. How can I help?",
       }[lang] || "I'm here. How can I help?";
       post(`<div class="reply">${escapeHTML(greet)}</div>`);
