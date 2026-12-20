@@ -4,12 +4,13 @@
 
 **Un simulateur de maison intelligente en 3D, interactif, vocal et vivant**
 
-Réunissez un appartement WebGL 2 orientable, 10 circuits d’éclairage, 3 rideaux animés, la météo et le cycle jour/nuit en direct, un assistant vocal chinois local **SenseVoice INT8**, un habitant autonome et son chat **Cancan** dans une seule fenêtre de navigateur.
+Réunissez un appartement WebGL 2 orientable, 10 circuits d’éclairage, 3 rideaux animés, la météo et le cycle jour/nuit en direct, le contrôle **LLM DeepSeek / compatible OpenAI**, la reconnaissance vocale locale **SenseVoice INT8**, la **synthèse vocale neuronale rapide en streaming dans 5 langues (ZH / EN / JA / KO / FR)**, un habitant autonome et son chat **Cancan** dans une seule fenêtre de navigateur.
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-7c6cf0?style=flat-square)](../LICENSE)
 [![Docker](https://img.shields.io/badge/Docker-Full_Featured-2496ed?style=flat-square&logo=docker&logoColor=white)](#démarrage-en-un-clic-docker-complet)
 [![WebGL 2](https://img.shields.io/badge/Render-WebGL_2-967afa?style=flat-square)](#expérience-principale)
-[![ASR](https://img.shields.io/badge/Voice-SenseVoice_INT8_Local-58b89a?style=flat-square)](#exemples-de-commandes-vocales)
+[![ASR](https://img.shields.io/badge/ASR-SenseVoice_INT8-58b89a?style=flat-square)](#commandes-vocales-et-synthèse-en-streaming-5-langues)
+[![TTS](https://img.shields.io/badge/TTS-5_Languages_VITS-e08a58?style=flat-square)](#commandes-vocales-et-synthèse-en-streaming-5-langues)
 
 [简体中文](../README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Français**
 
@@ -25,7 +26,7 @@ Réunissez un appartement WebGL 2 orientable, 10 circuits d’éclairage, 3 ride
 
 ## Démarrage en un clic (Docker complet)
 
-Qiguang utilise **exclusivement Docker** afin que toutes les fonctionnalités soient opérationnelles immédiatement : scène WebGL 2 complète, éclairages et rideaux animés, vie autonome de l’habitant et de Cancan, synchronisation météo, ainsi que la reconnaissance vocale chinoise locale **SenseVoice INT8** préchauffée en conteneur (sans cloud, aucun audio envoyé ni sauvegardé).
+Qiguang utilise **exclusivement Docker** afin que toutes les fonctionnalités soient opérationnelles immédiatement : scène WebGL 2 complète, éclairages et rideaux animés, vie autonome de l’habitant et de Cancan, synchronisation météo, **commandes LLM DeepSeek / compatibles OpenAI (stockées dans SQLite)**, reconnaissance vocale locale **SenseVoice INT8** préchauffée en conteneur, et **synthèse vocale neuronale VITS rapide en streaming pour 5 langues (français, chinois, anglais, japonais, coréen)** — sans cloud vocal.
 
 ### Prérequis
 
@@ -51,7 +52,7 @@ start.bat
 
 > Sous Windows, vous pouvez également double-cliquer directement sur `start.bat` dans l’Explorateur.
 
-Le script vérifie Docker, construit et démarre les conteneurs `web` et `asr`, attend que leurs contrôles de santé passent au vert, puis ouvre automatiquement **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)**.
+Le script vérifie Docker, construit et démarre les trois conteneurs `web` (passerelle + SQLite + proxy SSE LLM), `asr` (SenseVoice INT8) et `tts` (synthèse VITS rapide 5 langues), attend que leurs contrôles de santé passent au vert, puis ouvre automatiquement **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)**.
 
 <details>
 <summary>Commandes de gestion et miroir de modèle personnalisé</summary>
@@ -65,13 +66,13 @@ Le script vérifie Docker, construit et démarre les conteneurs `web` et `asr`, 
 | Redémarrer les services | `./start.sh restart` | `start.bat restart` |
 | Arrêter et nettoyer | `./start.sh stop` | `start.bat stop` |
 
-- **Première construction** : télécharge environ **229 Mo** pour le modèle SenseVoice INT8 depuis Hugging Face, vérifie son empreinte **SHA-256**, puis le met en cache dans les couches Docker.
+- **Première construction** : télécharge et vérifie par **SHA-256** le modèle ASR multilingue SenseVoice INT8 ainsi que les modèles TTS neuronaux 22,05 kHz pour 5 langues (ZH / EN / JA / KO / FR, environ **580 Mo** au total avec bascule miroir automatique), puis les met en cache dans les couches Docker.
 - **Miroir personnalisé** :
   ```sh
   ./start.sh --mirror "https://votre-miroir.example/model.int8.onnx"
   ```
   ou via la variable d’environnement `SENSEVOICE_MODEL_URL` (l’empreinte SHA-256 doit correspondre à la version fixée).
-- **Sécurité et inférence** : `asr` exécute l’inférence CPU sur un réseau Docker interne (`internal: true`, aucun port exposé). Les deux conteneurs fonctionnent en système de fichiers lecture seule, et `web` écoute uniquement sur `127.0.0.1:8756`.
+- **Sécurité et inférence** : `asr` et `tts` préchauffent et exécutent l’inférence CPU sur un réseau Docker interne (`internal: true`, aucun port exposé). Les trois conteneurs fonctionnent en lecture seule (la base SQLite réside dans le volume persistant `qiguang-data`), et `web` écoute uniquement sur `127.0.0.1:8756`.
 
 </details>
 
@@ -107,21 +108,22 @@ Le script vérifie Docker, construit et démarre les conteneurs `web` et `asr`, 
 
 ---
 
-### 4. Commandes en langage naturel et paramètres du modèle
+### 4. Commandes LLM en langage naturel et persistance SQLite
 
-- Le bouton des paramètres ouvre un panneau latéral élargi avec une page dédiée au modèle. Saisissez l’URL de base, la clé API et le nom du modèle pour Chat Completions compatible OpenAI, puis testez la connexion.
-- La configuration reste enregistrée uniquement dans ce navigateur. Les services de modèles locaux sont pris en charge, sous réserve d’autoriser les requêtes CORS du navigateur.
-- Les transcriptions vocales finales et les commandes saisies utilisent le même chemin d’interprétation multilingue, y compris pour les demandes composées. Les réponses sont limitées aux actions simulées connues et passent toujours par les contrôles existants de permissions et d’état. Aucune modification n’est appliquée en cas de configuration absente ou d’échec.
+- Le bouton des paramètres ouvre un panneau latéral élargi avec une page « Configuration du modèle » permettant de connecter **DeepSeek** (ex. `https://api.deepseek.com`, envoi automatique de `thinking: { type: "disabled" }` pour désactiver le mode réflexion) ou toute API **Chat Completions compatible OpenAI**, avec test de connexion en un clic.
+- Les préférences de l’habitant, les réglages TTS et la configuration du modèle sont enregistrés dans la base SQLite du conteneur `web` (`/app/data/qiguang.sqlite`, volume persistant `qiguang-data`) et survivent aux redémarrages comme aux mises à jour.
+- Toutes les requêtes modèle transitent côté serveur en streaming SSE (aucune configuration CORS navigateur nécessaire, clé API jamais renvoyée au front-end). Les réponses restent strictement limitées aux actions domotiques simulées connues et passent par les contrôles de permissions et d’état existants.
 
-### 5. Persistance de la configuration avec SQLite
+### 5. Assistant « 小栖 / Miya », réveil vocal et synthèse en streaming 5 langues
 
-- Les préférences du résident et les paramètres du modèle sont enregistrés dans la base SQLite du conteneur web ; `localStorage` n’est pas le stockage principal.
-- Docker Compose conserve `/app/data/qiguang.sqlite` dans le volume persistant `qiguang-data`, afin de préserver les paramètres après redémarrage ou mise à jour de l’image.
-- Les requêtes du modèle désactivent explicitement le raisonnement avec `reasoning_effort: "none"` et demandent uniquement un JSON contrôlé, sans sortie de raisonnement.
+- **Identité, réveil vocal mains libres et dialogue continu** : l’assistant s’appelle **小栖** en chinois et **Miya** dans toutes les autres langues. Le réveil vocal hors ligne est activé par défaut : dites **`你好 小栖`** ou **`嗨 小栖`** en chinois, et **`Hi Miya`** dans les autres langues (seul ou suivi d’une commande). Lors d’une question de clarification, l’écoute se rouvre automatiquement pour un dialogue continu.
+- **Synthèse neuronale naturelle en streaming** : les réponses du modèle arrivent en streaming SSE, sont découpées par propositions naturelles, pré-synthétisées en parallèle et jouées sans coupure via Web Audio avec une latence d’environ 100–200 ms.
+- Le conteneur local `tts` embarque des voix neuronales 22,05 kHz de haute qualité et détecte automatiquement **le chinois (Matcha-TTS + Vocos), l’anglais (Piper Amy), le japonais (Piper-Plus Miko + prosodie OpenJTalk), le coréen (Mimic3 KSS) et le français (Piper Siwis)** en inférence CPU 100 % locale.
+- Expérience vocale soignée : **interruption instantanée (Barge-in)** par clic sur l’orbe ou touche `Esc`, **atténuation automatique de la musique (Audio Ducking)** pendant la parole, **animation de l’orbe synchronisée à la voix et anneau de veille**, plus écoute d’essai dans les 5 langues et réglages de vitesse/volume.
 
-## Exemples de commandes vocales
+## Commandes vocales et synthèse en streaming 5 langues
 
-Cliquez sur l’**orbe lumineux** en bas à droite pour prononcer une commande en mandarin (envoi automatique après une pause), ou utilisez le bouton clavier à côté pour saisir du texte et consulter l’historique.
+Cliquez sur l’**orbe lumineux** en bas à droite pour parler (envoi automatique après une pause), ou utilisez le bouton clavier à côté pour saisir des commandes en français, chinois, anglais, japonais ou coréen et consulter l’historique.
 
 | Catégorie | Exemples de commandes (mandarin) | Signification |
 | --- | --- | --- |
@@ -149,22 +151,22 @@ qiguang/
 │   ├── scene/                 # Rendu WebGL 2, optique/audio, rideaux, plan 2D
 │   ├── resident/              # Modèle humain, navigation, file d’actions, routines
 │   ├── cat/                   # Modèle Cancan, champ de distance, IA, audio synthétisé
-│   ├── speech/                # Contrôleur vocal et adaptateurs ASR
+│   ├── speech/                # Contrôleur vocal, adaptateurs ASR, réveil vocal (wake.js) et lecteur TTS (tts.js)
 │   └── styles/                # Feuilles de style
 ├── assets/                    # Maillage 3D compressé (model.gz), icônes et textures
 ├── baker/                     # Chaîne C++17 hors ligne de géométrie et d’éclairage
-├── server/                    # Passerelle locale Web / ASR (serve.cjs)
+├── server/                    # Passerelle locale Web / SQLite / proxy SSE LLM / voix
 ├── scripts/                   # Empaqueteur HTML mono-fichier (build.cjs)
 ├── dist/                      # Artefact compilé (栖光-实景住宅.html)
-├── voice/                     # Service SenseVoice INT8, OpenCC et route ASR
-├── tests/                     # 14 suites unitaires + tests navigateur (browser/)
+├── voice/                     # ASR SenseVoice (sensevoice/), TTS VITS 5 langues (tts/), OpenCC et routes
+├── tests/                     # 16 suites unitaires + tests navigateur (browser/)
 └── docs/                      # README multilingues et captures d’écran
 ```
 
 Avec Node.js 18+ (aucun `npm install` requis) :
 
 ```sh
-npm test            # Exécuter les 14 suites de tests unitaires
+npm test            # Exécuter les 16 suites de tests unitaires
 npm run build       # Reconstruire dist/栖光-实景住宅.html
 ./start.sh          # Reconstruire et démarrer Docker pour valider l’ensemble
 ```

@@ -82,6 +82,33 @@ const { createConfigDb } = require('../server/config-db.cjs');
   assert.equal(reply2, 'OK');
   assert.equal(retryCount, 2);
 
+  // 3b. SSE streaming proxy forwards deltas and disables DeepSeek thinking
+  const deltas = [];
+  const streamed = await proxy.requestChatStream({
+    config: { baseURL: 'https://api.deepseek.com', model: 'deepseek-chat', apiKey: 'sk-test' },
+    messages: [{ role: 'user', content: '打开灯' }],
+    onDelta: (d) => deltas.push(d),
+    fetcher: async (_url, init) => {
+      const parsed = JSON.parse(init.body);
+      assert.equal(parsed.stream, true);
+      assert.deepEqual(parsed.thinking, { type: 'disabled' });
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"{\\"reply\\":\\"好的，"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"灯已打开。\\",\\"actions\\":[]}"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ];
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'text/event-stream' }),
+        body: (async function* () {
+          for (const part of sse) yield Buffer.from(part, 'utf8');
+        })(),
+      };
+    },
+  });
+  assert.deepEqual(deltas, ['{"reply":"好的，', '灯已打开。","actions":[]}']);
+  assert.equal(streamed, '{"reply":"好的，灯已打开。","actions":[]}');
+
   // 4. Action JSON parsing, markdown fence stripping, device name alignment, and strict validation
   const valid = api.parseResponse('```json\n{"actions":[{"kind":"set","targets":["客厅吊灯"],"op":"on"}],"reply":"好的"}\n```');
   assert.equal(valid.actions[0].targets[0], '客厅吊灯');
@@ -91,6 +118,22 @@ const { createConfigDb } = require('../server/config-db.cjs');
 
   const coveAlias = api.parseResponse('{"actions":[{"kind":"set","targets":["客厅灯带"],"op":"off"}],"reply":"好的"}');
   assert.equal(coveAlias.actions[0].targets[0], '客餐厅灯带');
+
+  const noActions = api.parseResponse('{"reply":"我的英文名字叫 Miya。"}');
+  assert.deepEqual(noActions, { reply: '我的英文名字叫 Miya。', actions: [] });
+
+  const noReply = api.parseResponse('{"actions":[{"kind":"set","targets":["客厅吊灯"],"op":"on"}]}');
+  assert.deepEqual(noReply, { reply: '', actions: [{ kind: 'set', targets: ['客厅吊灯'], op: 'on' }] });
+
+  const singleActionObj = api.parseResponse('{"reply":"好的","actions":{"kind":"set","targets":["客厅吊灯"],"op":"on"}}');
+  assert.deepEqual(singleActionObj, { reply: '好的', actions: [{ kind: 'set', targets: ['客厅吊灯'], op: 'on' }] });
+
+  const embeddedJson = api.parseResponse('好的：\n{"reply":"灿灿现在在客厅打盹。","actions":[]}');
+  assert.deepEqual(embeddedJson, { reply: '灿灿现在在客厅打盹。', actions: [] });
+
+  const catPlay = api.parseResponse('{"reply":"好呀，我这就去逗逗灿灿！","actions":[{"kind":"cat","op":"play"}]}');
+  assert.deepEqual(catPlay.actions, [{ kind: 'cat', op: 'play' }]);
+  assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"cat","op":"fly"}]}'), /互动动作/);
 
   assert.throws(() => api.parseResponse('not json'), /格式不正确/);
   assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["不存在的设备"],"op":"on"}],"reply":""}'), /未知设备/);
@@ -115,6 +158,23 @@ const { createConfigDb } = require('../server/config-db.cjs');
   assert.deepEqual(engine.s.dev, changed);
   assert.deepEqual(engine.s.curtains, [false, false, false]);
   assert.notDeepEqual(engine.s.dev, before);
+
+  // 5b. Continuous follow-up ask -> set (resolved) and ask -> cancel
+  const askEvt = engine.submitAction('把灯关了', { kind: 'ask', device: 'light', op: 'off' });
+  assert.equal(askEvt.code, 'ask');
+  assert.deepEqual(engine.s.ask, { op: 'off', amount: undefined });
+  const cancelEvt = engine.submitAction('取消', { kind: 'cancel' });
+  assert.equal(cancelEvt.code, 'cancelled');
+  assert.equal(engine.s.ask, null);
+  assert.equal(askEvt.code, 'expired');
+
+  const askEvt2 = engine.submitAction('把灯关了', { kind: 'ask', device: 'light', op: 'off' });
+  assert.equal(askEvt2.code, 'ask');
+  const setEvt = engine.submitAction('主卧', { kind: 'set', targets: ['主卧顶灯'], op: 'off' });
+  assert.equal(setEvt.code, 'done');
+  assert.equal(askEvt2.code, 'resolved');
+  assert.equal(engine.s.ask, null);
+  assert.deepEqual(api.parseResponse('{"reply":"好的，已取消。","actions":[{"kind":"cancel"}]}').actions, [{ kind: 'cancel' }]);
 
   // 6. SQLite config persistence
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qiguang-db-'));

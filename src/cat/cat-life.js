@@ -63,16 +63,18 @@ function createCatLife(walk, clearance, random = Math.random) {
     return true;
   }
   function choose(day, close) {
-    const cozy = ['次卧', '主卧', '客厅'].includes(p.room);
-    const open = p.ground === 0 && !['过道'].includes(p.room);
+    const perched = !!p.perch;
+    const cozy = perched || ['次卧', '主卧', '客厅'].includes(p.room);
+    const open = (p.ground === 0 || perched) && !['过道'].includes(p.room);
+    const canRoll = open && p.perch !== '电视柜上';
     const w = {
-      walk: close ? 0 : 1.03,
-      trot: close ? 0 : 0.43 + energy * 0.58,
-      zoom: close ? 0 : 0.44 + energy * 1.3,
-      sleep: open ? (0.55 + 1.6 * (1 - energy) + 0.68 * (1 - day)) * (cozy ? 1.2 : 0.57) : 0,
-      roll: open ? (cozy ? 1.36 : 0.84) : 0,
-      play: open ? 1.04 + energy * 0.7 : 0,
-      idle: 0.27,
+      walk: close ? 0 : perched ? 0.65 : 1.03,
+      trot: close ? 0 : perched ? 0.35 : 0.43 + energy * 0.58,
+      zoom: close || perched ? 0 : 0.44 + energy * 1.3,
+      sleep: open ? (0.55 + 1.6 * (1 - energy) + 0.68 * (1 - day)) * (perched ? 1.85 : cozy ? 1.2 : 0.57) : 0,
+      roll: canRoll ? (cozy ? 1.36 : 0.84) : 0,
+      play: open && !perched ? 1.04 + energy * 0.7 : 0,
+      idle: perched ? 0.48 : 0.27,
     };
     // Familiar actions grow less likely for a while, without enforcing an order.
     let sum = 0;

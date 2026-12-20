@@ -26,7 +26,16 @@
 
 ## 2. 已确认的产品与 UI 记忆（User Preferences）
 
-- **语音聆听浮层 `#listening`**：**不要显示**底部的隐私或识别引擎提示文案（原 `#privacy` 元素“本机 Docker · SenseVoice 中文识别，不上传或保存录音。”已移除，请勿加回）。
+- **助手命名、语音唤醒与五语流式播报**：
+  - 智能助手中文名统一为 **小栖**，英文及非中文语境下统一为 **Miya**（中文 TTS 读作 **米娅**，日/韩/英/法分别映射为 `ミヤ`/`미야`/`Mia`；系统提示词、五语试听样本、唤醒应答均遵循此规范）。
+  - 语音唤醒（`src/speech/wake.js`，默认开启 `wakeWord: true`）支持中文 **`你好 小栖`** / **`嗨 小栖`** 与其他语言 **`Hi Miya`**（兼容 `Hey Miya`、日韩转写及单口气唤醒+指令）；`voice/sensevoice/server.cjs` 须保持 `language: 'auto'`；AudioContext 在页面加载时不可阻塞 `await resume()`（避免 Chrome 未交互前挂起），且播报中/主动聆听中/不可见时自动暂停采集并在恢复时保留 360 ms 回声冷却以防自触发。
+  - **追问连续对话**：语音触发追问（`lab.s.ask` / `等待补充`）或模型以反问句追问时，须在语音播报结束后（`tts.whenIdle`）自动续开麦克风（`assistant.listen({ followUp: true })`）进入连续对话，无需再次点击光球或喊唤醒词；点击快捷选项按钮立即中止续听与播报；续听超时静音时静默退出不弹报错气泡；`modelCommand.resolveStream` 携带最近对话轮次且支持 `kind: "cancel"` 取消追问。
+  - 语音聆听浮层 `#listening` 内**不要显示**底部的隐私/引擎提示文案（`#privacy` 已移除）。
+  - 独立内网容器 `tts`（`voice/tts/`）运行五语高质 22.05 kHz 神经语音并启动全语种预热（单句 ~100–200 ms）：中文 `csukuangfj/matcha-icefall-zh-baker` + `vocos-22khz-univ.onnx`（Matcha-TTS 播音女声）、日语 `shinshin86/aituber-onair-miko-voice-piper-plus`（`sample-voice-v2.onnx`，MIT，`mb-istft` VITS + `open_jtalk` + `@piper-plus/g2p` + `onnxruntime-node`，`length_scale: 1.07`，注意仅取 `open_jtalk -ot` 中的 `[Output label]` 段避免重复朗读并剔除重复 BOS/EOS）、英语 `vits-piper-en_US-amy-medium`、韩语 `vits-mimic3-ko_KO-kss_low`、法语 `vits-piper-fr_FR-siwis-medium`；由 `voice/tts-route.cjs` 暴露同源 `POST /voice/speak`。
+  - `/api/model/stream` 采用 SSE 流式输出，模型提示词强制将 `"reply"` 置顶并按输入语言（中/英/日/韩/法）撰写自然口语回复；前端 `src/speech/tts.js` 按子句与混合语种片段（`splitTtsSegments`）切分并分别路由至对应语种神经 TTS 并行预合成（如中文教学中穿插日/英/韩/法语短语），通过 Web Audio 无缝排队播放，同时具备随时打断（Barge-in）、背景音乐自动避让（`musicDuck`）与流光球振幅联动（`qiguangVoiceLevel`）。
+  - 每次调用大模型时 `context` 必须注入本机实时 `time`（日期/时间/星期/时区）与 `window.qiguangWeather` 实况快照（含 `available` 标记与当日最高/最低温；未就绪时严禁模型编造天气）。
+  - **猫咪灿灿路径与家具栖息**：灿灿可在地面与指定高处家具（沙发上、电视柜上、主卧床上、次卧床上）间自然起跳与跳落，**严禁上餐桌**；人物靠近家具或呼唤（`summon`/`approach`）时自动跳回地面；当灿灿在阳台、人物站在客厅过道时，`src/cat/cat-walk.js` 通过沙发侧/电视柜侧让行节点与分级间距绕行，避免死循环卡死。
+  - `server/serve.cjs --container` 注入 `<meta name="qiguang-tts" content="vits-5lang">` 且 `--healthcheck` 同时校验 `web`、`asr` 与 `tts`。
 - **操作不劫持镜头**：点击设备卡片开关、全屋灯控或窗帘开关时只执行操作，**不得自动切换或打断用户当前视角**；只有显式点击房间名称/户型图/抬头看灯/窗帘近景/「找我」/「找灿灿」时才移动镜头。
 - **单句语音交互体验**：右下角流光球点击开始聆听，说完停顿后自动发送并关闭麦克风；仅确认后的最终识别结果（`isFinal`）可执行指令，中间态草稿（`#draft`）永不直接触发设备变更。
 - **模型指令设置**：自然语言设备指令统一经用户配置的 OpenAI-compatible / DeepSeek Chat Completions 模型解析；模型配置与人物偏好统一落入 web 容器 SQLite（`/app/data/qiguang.sqlite`），API Key 仅保存在 SQLite 中，`GET /api/config` 只返回 `hasApiKey` 布尔值，不回传明文密钥。模型请求由 `server/serve.cjs`（`/api/model/chat` + `server/model-proxy.cjs`）代发以规避浏览器 CORS。**默认关闭思考模式**：DeepSeek 接口/模型使用官方 `thinking: { type: "disabled" }`（见 DeepSeek 思考模式指南），其他 OpenAI 兼容模型使用 `reasoning_effort: "none"`（遇 HTTP 400 不支持参数时自动降级重试）。模型输出必须限制为已知设备/动作（含 `客餐厅灯带` 精确匹配、禁止单条混用窗帘与灯具、音响仅 `on/off`）并经 `machine.submitAction` 校验；自动演示 `walk`、设备弹窗滑块/关闭按钮与追问快捷按钮直接走本地确定性执行，不依赖外部模型。
@@ -45,23 +54,23 @@ qiguang/
 ├── LICENSE / LICENSE-icons.txt
 ├── package.json               # 零依赖脚本清单（build / test / test:engine）
 ├── start.sh / start.bat       # Docker 全功能一键启动脚本（macOS/Linux & Windows）
-├── compose.yaml / Dockerfile  # 双容器编排与 Web 网关镜像
+├── compose.yaml / Dockerfile  # 三容器编排（web + asr + tts）与 Web 网关镜像
 ├── .dockerignore / .gitignore
 ├── src/
 │   ├── shell.html             # 页面外壳与严格 CSP
-│   ├── app/                   # engine.js, cases.js, app.js, assistant.js, weather.js
+│   ├── app/                   # engine.js, cases.js, app.js, model-command.js, assistant.js, weather.js
 │   ├── scene/                 # orbit.js, optics.js, curtains.js, floorplan.js
 │   ├── resident/              # human-head.js, human-render.js, human-nav.js, resident-*.js
 │   ├── cat/                   # cat.js, cat-model.js, cat-render.js, cat-walk.js, cat-life.js, cat-audio.js
-│   ├── speech/                # speech.js, asr-speech.js, local-speech.js
+│   ├── speech/                # speech.js, asr-speech.js, local-speech.js, wake.js, tts.js
 │   └── styles/                # style.css, immersive.css, resident-ui.css, weather.css
 ├── assets/                    # model.gz, icons.svg, still/cancan/coat/resident.webp, layers/l0..l3.webp
 ├── baker/                     # scene.h, ray.cpp, mesh.cpp, bake.py, prepare-model.cjs
-├── server/                    # serve.cjs（本机回环 Web / ASR 网关）
+├── server/                    # serve.cjs, config-db.cjs, model-proxy.cjs（回环 Web / SQLite / SSE 代理）
 ├── scripts/                   # build.cjs（单文件 HTML 打包器）
 ├── dist/                      # 栖光-实景住宅.html（打包产物）
-├── voice/                     # asr-route.cjs, opencc/, sensevoice/, runtime.cjs, vosk.js, model-cn.tar.gz
-├── tests/                     # paths.cjs, run-unit.cjs, 14 个 *.test.cjs + browser/*.browser.test.cjs
+├── voice/                     # asr-route.cjs, tts-route.cjs, opencc/, sensevoice/, tts/, runtime.cjs
+├── tests/                     # paths.cjs, run-unit.cjs, 16 个 *.test.cjs + browser/*.browser.test.cjs
 └── docs/                      # README.{en,ja,ko,fr}.md + screenshots/*.{jpg,png}
 ```
 
@@ -80,10 +89,10 @@ qiguang/
 1. **`.gitignore` 路径锚定（防止截图丢失）**
    - 忽略根目录测试截图必须写 **`/screenshots/`**，严禁写成 `screenshots/`，否则会连带忽略 `docs/screenshots/`，导致 GitHub README 图片全部 404。
 2. **`.dockerignore` 白名单同步**
-   - `.dockerignore` 采用 `*` + 显式放行（`!server/`、`!server/serve.cjs`、`!server/config-db.cjs`、`!server/model-proxy.cjs`、`!dist/`、`!dist/栖光-实景住宅.html`、`!voice/`、`!voice/README.md`、`!voice/asr-route.cjs`、`!voice/opencc/`、`!voice/opencc/**`）。
+   - `.dockerignore` 采用 `*` + 显式放行（`!server/`、`!server/serve.cjs`、`!server/config-db.cjs`、`!server/model-proxy.cjs`、`!dist/`、`!dist/栖光-实景住宅.html`、`!voice/`、`!voice/README.md`、`!voice/asr-route.cjs`、`!voice/tts-route.cjs`、`!voice/opencc/`、`!voice/opencc/**`）。
    - 严禁随意添加通配排除覆盖 `Dockerfile` 需要的文件；若 `Dockerfile` 新增 `COPY` 条目，必须同步在 `.dockerignore` 中加 `!` 放行。
 3. **本机安全与网络隔离边界**
-   - `compose.yaml` 中 `web` 与 `asr` 保持 `read_only: true`、`cap_drop: [ALL]`、`no-new-privileges:true`；`asr` 仅挂载内部网络 `voice`（`internal: true`），严禁暴露到宿主机端口。
+   - `compose.yaml` 中 `web`、`asr` 与 `tts` 保持 `read_only: true`、`cap_drop: [ALL]`、`no-new-privileges:true`；`asr` 与 `tts` 仅挂载内部网络 `voice`（`internal: true`），严禁暴露到宿主机端口。
    - `server/serve.cjs` 仅放行回环 Host（`127.0.0.1:<port>` 与 `localhost:<port>`），`voice/asr-route.cjs` 强制校验同源 `Origin` 与 `Sec-Fetch-Site`，防止 DNS Rebinding 与跨站滥用。
    - `src/shell.html` 的 CSP 严格限制 `connect-src` 与 `script-src`，不得放宽为 `*` 或引入外部 CDN。
    - Docker 模式下（存在 `meta[name="qiguang-asr"]`），`src/speech/speech.js` **严禁回退到浏览器在线云端语音服务**。
@@ -101,17 +110,17 @@ qiguang/
 1. **任何前端改动（`src/**` / `assets/**`）**
    ```sh
    npm run build          # 重新打包 dist/栖光-实景住宅.html
-   npm test               # 一键运行全部 14 个零依赖单元测试套件
+   npm test               # 一键运行全部 16 个零依赖单元测试套件
    ```
 2. **浏览器端测试**（已安装 Playwright + Chromium 时）
    - 运行 `tests/browser/` 下对应套件（如 `node tests/browser/immersive.browser.test.cjs`）。
 3. **Docker 全功能端到端验证**（修改 `Dockerfile`、`.dockerignore`、`compose.yaml`、`server/`、`voice/`、启动脚本或重新打包页面后必跑）
    ```sh
    ./start.sh --no-open
-   ./start.sh status      # 确认 web 与 asr 均为 healthy
+   ./start.sh status      # 确认 web、asr 与 tts 均为 healthy
    ```
-   - 确认 `http://127.0.0.1:8756/` 与 `http://localhost:8756/` 返回 HTTP 200 且包含 `<meta name="qiguang-asr" content="sensevoice-int8">`。
-   - 确认 `POST /voice/transcribe`（16 kHz 单声道 WAV + 同源 `Origin`）能正常经 `asr` 容器解码返回 HTTP 200 JSON。
+   - 确认 `http://127.0.0.1:8756/` 与 `http://localhost:8756/` 返回 HTTP 200 且包含 `<meta name="qiguang-asr" content="sensevoice-int8">` 与 `<meta name="qiguang-tts" content="vits-5lang">`。
+   - 确认 `POST /voice/transcribe`（16 kHz 单声道 WAV + 同源 `Origin`）与 `POST /voice/speak`（中/英/日/韩/法 5 语）均正常返回 HTTP 200。
    - 确认 `git status` 无意外忽略或误提交的临时文件。
 
 ---

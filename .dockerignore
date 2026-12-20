@@ -8,5 +8,6 @@
 !voice/
 !voice/README.md
 !voice/asr-route.cjs
+!voice/tts-route.cjs
 !voice/opencc/
 !voice/opencc/**

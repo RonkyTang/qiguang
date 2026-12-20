@@ -1,15 +1,25 @@
 // Docker publishes the same port on host loopback only. Keep the Host check in both modes.
 const inContainer = process.argv.includes('--container');
-const endpoint = 'http://asr:8080/decode';
+const asrEndpoint = 'http://asr:8080/decode';
+const ttsEndpoint = 'http://tts:8081/synthesize';
 
 if (inContainer && process.argv.includes('--healthcheck')) {
   const options = { signal: AbortSignal.timeout(3000), redirect: 'error' };
   Promise.all([
     fetch('http://127.0.0.1:8756/', { ...options, method: 'HEAD' }),
-    fetch(new URL('health', endpoint), options),
+    fetch(new URL('health', asrEndpoint), options),
+    fetch(new URL('health', ttsEndpoint), options),
   ])
-    .then(async ([web, voice]) => {
-      if (!web.ok || !voice.ok || (await voice.json()).status !== 'ok') process.exitCode = 1;
+    .then(async ([web, asr, tts]) => {
+      if (
+        !web.ok ||
+        !asr.ok ||
+        !tts.ok ||
+        (await asr.json()).status !== 'ok' ||
+        (await tts.json()).status !== 'ok'
+      ) {
+        process.exitCode = 1;
+      }
     })
     .catch(() => {
       process.exitCode = 1;
@@ -21,7 +31,7 @@ const { createServer } = require('node:http');
 const { readFileSync, statSync, createReadStream, existsSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { createConfigDb } = require('./config-db.cjs');
-const { endpointFor, requestChat } = require('./model-proxy.cjs');
+const { endpointFor, requestChat, requestChatStream } = require('./model-proxy.cjs');
 
 const root = resolve(__dirname, '..');
 const configDb = createConfigDb(process.env.QIGUANG_DB_PATH || join(root, 'data', 'qiguang.sqlite'));
@@ -76,10 +86,32 @@ function publicModelConfig(saved) {
   };
 }
 
-const asr = inContainer ? require(join(root, 'voice', 'asr-route.cjs')).createAsrRoute(endpoint) : null;
+function resolveRequestModelConfig(bodyConfig) {
+  const saved = configDb.get('model') || {};
+  if (bodyConfig && typeof bodyConfig === 'object') {
+    const baseURL = typeof bodyConfig.baseURL === 'string' ? bodyConfig.baseURL.trim() : '';
+    const model = typeof bodyConfig.model === 'string' ? bodyConfig.model.trim() : '';
+    let apiKey = typeof bodyConfig.apiKey === 'string' ? bodyConfig.apiKey.trim() : '';
+    if (!apiKey && bodyConfig.keepApiKey && typeof saved.apiKey === 'string') {
+      apiKey = saved.apiKey;
+    }
+    return { baseURL, model, apiKey };
+  }
+  return saved;
+}
+
+const asr = inContainer ? require(join(root, 'voice', 'asr-route.cjs')).createAsrRoute(asrEndpoint) : null;
+const tts = inContainer ? require(join(root, 'voice', 'tts-route.cjs')).createTtsRoute(ttsEndpoint) : null;
 const html = readFileSync(join(root, 'dist', '栖光-实景住宅.html'));
-const page = asr
-  ? Buffer.from(html.toString().replace('<head>', '<head><meta name="qiguang-asr" content="sensevoice-int8">'))
+const page = inContainer
+  ? Buffer.from(
+      html
+        .toString()
+        .replace(
+          '<head>',
+          '<head><meta name="qiguang-asr" content="sensevoice-int8"><meta name="qiguang-tts" content="vits-5lang">',
+        ),
+    )
   : html;
 const modelPath = join(root, 'voice', 'model-cn.tar.gz');
 const canServeBrowserModel = !inContainer && existsSync(modelPath);
@@ -173,19 +205,7 @@ const server = createServer((req, res) => {
           sendJson(res, 400, { error: '无效的消息列表。' });
           return;
         }
-        const saved = configDb.get('model') || {};
-        let config;
-        if (body.config && typeof body.config === 'object') {
-          const baseURL = typeof body.config.baseURL === 'string' ? body.config.baseURL.trim() : '';
-          const model = typeof body.config.model === 'string' ? body.config.model.trim() : '';
-          let apiKey = typeof body.config.apiKey === 'string' ? body.config.apiKey.trim() : '';
-          if (!apiKey && body.config.keepApiKey && typeof saved.apiKey === 'string') {
-            apiKey = saved.apiKey;
-          }
-          config = { baseURL, model, apiKey };
-        } else {
-          config = saved;
-        }
+        const config = resolveRequestModelConfig(body.config);
         const abort = new AbortController();
         const timer = setTimeout(() => abort.abort(), 30000);
         res.once('close', () => abort.abort());
@@ -205,12 +225,62 @@ const server = createServer((req, res) => {
     return;
   }
 
+  if (requestUrl.pathname === '/api/model/stream' && req.method === 'POST') {
+    if (!isSameOriginPost(req, host)) {
+      sendJson(res, 403, { error: '禁止跨源调用模型。' });
+      return;
+    }
+    void readJson(req)
+      .then(async (body) => {
+        if (!Array.isArray(body.messages) || !body.messages.length || body.messages.length > 16) {
+          sendJson(res, 400, { error: '无效的消息列表。' });
+          return;
+        }
+        const config = resolveRequestModelConfig(body.config);
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 35000);
+        res.once('close', () => abort.abort());
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-store',
+          Connection: 'keep-alive',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        const emit = (event, data) => {
+          if (res.destroyed) return;
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+        try {
+          const content = await requestChatStream({
+            config,
+            messages: body.messages,
+            inContainer,
+            signal: abort.signal,
+            onDelta: (text) => emit('delta', { text }),
+          });
+          emit('done', { content });
+        } catch (error) {
+          emit('error', { error: error.message || '模型请求失败。' });
+        } finally {
+          clearTimeout(timer);
+          if (!res.destroyed) res.end();
+        }
+      })
+      .catch((error) => sendJson(res, 400, { error: error.message || '请求无效。' }));
+    return;
+  }
+
   if (
     asr &&
     req.method === 'POST' &&
-    ['/voice/transcribe', '/voice/transcribe?partial=1'].includes(req.url)
+    ['/voice/transcribe', '/voice/transcribe?partial=1', '/voice/transcribe?wake=1'].includes(req.url)
   ) {
     void asr(req, res, host);
+    return;
+  }
+
+  if (tts && req.method === 'POST' && requestUrl.pathname === '/voice/speak') {
+    void tts(req, res, host);
     return;
   }
 

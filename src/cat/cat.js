@@ -78,7 +78,7 @@ function catClearance(model) {
 // World-space pet, picking and the low, close-up visit camera.
 function createCancan(gl, model, wake, interrupt) {
   const clearance = catClearance(model),
-    walk = createCatWalk(Math.random, { free: true, clearance }),
+    walk = createCatWalk(Math.random, { free: true, clearance, perches: true }),
     voice = createCatAudio();
   const { sin, cos, atan2, PI } = Math;
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
@@ -186,9 +186,10 @@ function createCancan(gl, model, wake, interrupt) {
   }
   // Cast a thick ray against the same distance field used by the tail.
   function roomFor(a) {
-    const { x, y } = state.p,
+    const { x, y, ground } = state.p,
       c = cos(a),
       s = sin(a);
+    if (ground > 0.2) return 1.15;
     let d = 0.16;
     while (d < 1.56) {
       const free = state.clearance(x + c * d, y + s * d) - 0.085;
@@ -426,9 +427,10 @@ function createCancan(gl, model, wake, interrupt) {
             : curtains[0];
     const power = clamp(0.085 + 0.645 * day * (1 - 0.71 * closed) + 0.44 * lum, 0.14, 1);
     s.light += (power - s.light) * f;
+    const place = p.perch ? `${p.room} · ${p.perch}` : p.room;
     const text = s.focus
-      ? actions[s.action]?.[1] || (s.action === 'hi' ? '喵～' : observing ? labels[m.kind] : p.room)
-      : p.room + ' · ' + (meeting || lowering ? (s.coopHeld ? '被抱着' : s.coopPaw ? '击掌！' :
+      ? actions[s.action]?.[1] || (s.action === 'hi' ? '喵～' : observing ? labels[m.kind] : place)
+      : place + ' · ' + (meeting || lowering ? (s.coopHeld ? '被抱着' : s.coopPaw ? '击掌！' :
         meeting?.ready ? '陪我玩' : '来找我') : yielding ? '让路' : labels[m.kind]);
     if (status.textContent !== text) status.textContent = text;
   }

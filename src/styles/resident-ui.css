@@ -504,3 +504,8 @@ label.residentRow,
   #residentDialog, #residentDialog::backdrop { transition:none; }
 }
 #residentDialog.residentClosing { transform:translateX(100%); opacity:.65; }
+.ttsVoicePick { display:flex; align-items:center; gap:8px; }
+.ttsVoicePick select { background:#10111b; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:7px 10px; font-size:13px; }
+.ttsVoicePick button { border:1px solid #c0adff44; border-radius:10px; padding:7px 11px; background:#c0adff18; color:#e6dcff; font-size:12.5px; }
+.ttsVoicePick button:hover { background:#c0adff30; }
+.ttsVoicePick button .ico { width:14px; height:14px; }

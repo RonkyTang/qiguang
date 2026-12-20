@@ -10,6 +10,12 @@ services:
     <<: *local
     build: ./voice/sensevoice
     networks: [voice]
+  tts:
+    <<: *local
+    build: ./voice/tts
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    networks: [voice]
   web:
     <<: *local
     build: .
@@ -22,6 +28,8 @@ services:
       - qiguang-data:/app/data
     depends_on:
       asr:
+        condition: service_healthy
+      tts:
         condition: service_healthy
 networks:
   voice:

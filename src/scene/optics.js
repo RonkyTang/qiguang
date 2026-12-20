@@ -41,13 +41,14 @@ function useStill() {
     if (!reduced) requestAnimationFrame(draw);
     if (t - last < 40 || document.hidden) return;
     const active = orb.parentElement.dataset.state !== 'idle';
-    phase += Math.min(100, t - last) * (active ? 0.00145 : 0.00052);
+    const speaking = typeof window.qiguangVoiceLevel === 'number' ? window.qiguangVoiceLevel : 0;
+    phase += Math.min(100, t - last) * (active ? 0.00145 : speaking > 0.01 ? 0.00072 + speaking * 0.0014 : 0.00052);
     last = t;
     t = phase;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, 280, 280);
     c.translate(140, 140);
-    const zoom = active ? 1.2 + 0.045 * Math.sin(t * 5) : 1.13;
+    const zoom = active ? 1.2 + 0.045 * Math.sin(t * 5) : speaking > 0.01 ? 1.15 + 0.13 * speaking : 1.13;
     c.scale(zoom, zoom);
     let g = c.createRadialGradient(0, 0, 16, 0, 0, 130);
     g.addColorStop(0, 'rgba(154,124,244,.33)');
@@ -97,7 +98,13 @@ function useStill() {
 let ac = null,
   bus = null,
   beatTimer = null,
-  beat = 0;
+  beat = 0,
+  musicDucked = false;
+function musicDuck(on) {
+  musicDucked = !!on;
+  if (!ac || !bus) return;
+  bus.gain.setTargetAtTime(musicDucked ? 0.11 : 0.41, ac.currentTime, musicDucked ? 0.06 : 0.14);
+}
 function unlock() {
   try {
     ac ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -120,7 +127,7 @@ function music(on) {
   unlock();
   if (!ac) return;
   bus = ac.createGain();
-  bus.gain.value = 0.41;
+  bus.gain.value = musicDucked ? 0.11 : 0.41;
   bus.connect(ac.destination);
   const chords = [
       [48, 55, 59, 64],

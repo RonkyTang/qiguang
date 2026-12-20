@@ -519,6 +519,9 @@ function machine() {
       ? [...new Set(action.targets.map((target) => names.indexOf(normalizeTarget(target))))]
       : [];
     const allowedOps = ['on', 'off', 'up', 'down', 'level'];
+    if (action?.kind === 'cancel') {
+      return submit(text, queue, magic, { kind: 'cancel' });
+    }
     if (action?.kind === 'query') {
       if (!targetIds.length || targetIds.some((id) => id < 0))
         return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回了未知的查询目标，未执行。' });
@@ -543,7 +546,7 @@ function machine() {
       return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回的数值无效，未执行。' });
     if (targetIds.includes(10) && action.op === 'level' && (action.amount < 16 || action.amount > 30))
       return submit(text, queue, magic, { kind: 'invalid', msg: '空调可设为 16 到 30°C。请换一个温度。' });
-    return submit(text, queue, magic, { kind: 'set', ids: targetIds, op: action.op, amount: action.amount });
+    return submit(text, queue, magic, { kind: 'set', ids: targetIds, op: action.op, amount: action.amount, resumed: !!s.ask });
   }
   return { s, log, submit, submitAction, role };
 }

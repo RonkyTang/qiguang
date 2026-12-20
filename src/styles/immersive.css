@@ -102,7 +102,10 @@ body.three #navReadout,#staticNote {left:var(--left);bottom:calc(var(--south) + 
 #voiceToggle:not([data-state=idle]) #orb {filter:brightness(1.34) drop-shadow(0 0 14px #8977ff8c)}
 #voiceToggle[data-state=processing] #orb {scale:.86;filter:brightness(1.35) hue-rotate(48deg)}
 #voiceToggle[data-state=listening]::after {content:'';width:94%;height:94%;border:1px solid #c3aeff88;border-radius:50%;position:absolute;animation:halo 1.7s ease-out infinite;pointer-events:none}
+#voiceToggle[data-wake=armed][data-state=idle]::after {content:'';width:92%;height:92%;border:1px solid #6fe3c678;border-radius:50%;position:absolute;animation:wakePulse 2.8s ease-in-out infinite;pointer-events:none}
+#voiceToggle[data-speaking=true] #orb {filter:brightness(1.26) drop-shadow(0 0 14px #9e8bff99)}
 @keyframes halo {from{opacity:.8;scale:.83}to{opacity:0;scale:1.36}}
+@keyframes wakePulse {0%,100%{opacity:.22;scale:.96}50%{opacity:.68;scale:1.08}}
 #feed,#stream {display:flex;flex-direction:column;align-items:flex-end;gap:10px;min-height:0;width:100%;padding:0}
 #feed {max-height:calc(100dvh - var(--north) - var(--bar) - var(--south) - var(--orb-size) - var(--ime,0px) - 48px)}
 #stream:not(:empty) {padding:0;justify-content:flex-end;line-height:1.6}

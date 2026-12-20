@@ -420,7 +420,7 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
       s.bubble = '灿灿，来呀！';
       s.u = sat(elapsed / 0.8);
       s.weight = ramp(0, 0.4, elapsed);
-      if ((!called || !kitty.busy) && elapsed > 0.24) {
+      if ((!called || !kitty.busy) && elapsed > 0.24 && (!called || elapsed > 0.75)) {
         const [x, y] = at(s, station.angle, daily?.key === 'play' ? playDistance : 0.47);
         called = kitty.summon(x, y, station.angle + PI) !== false;
       }

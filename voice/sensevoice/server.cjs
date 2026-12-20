@@ -3,7 +3,7 @@ const {OfflineRecognizer} = require('sherpa-onnx-node');
 const recognizer = new OfflineRecognizer({
   featConfig: {sampleRate:16000, featureDim:80},
   modelConfig: {
-    senseVoice:{model:'model.int8.onnx',language:'zh',useInverseTextNormalization:1},
+    senseVoice:{model:'model.int8.onnx',language:'auto',useInverseTextNormalization:1},
     tokens:'tokens.txt', numThreads:4, provider:'cpu', debug:0,
   },
   decodingMethod:'greedy_search',

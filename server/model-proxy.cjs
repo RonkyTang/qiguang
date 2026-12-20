@@ -1,4 +1,4 @@
-// Server-side OpenAI-compatible / DeepSeek Chat Completions proxy.
+// Server-side OpenAI-compatible / DeepSeek Chat Completions proxy (sync & SSE streaming).
 // Disables thinking mode across both DeepSeek (thinking.type = disabled)
 // and OpenAI-compatible providers (reasoning_effort = none), avoids browser
 // CORS limits, and keeps the saved API key inside SQLite.
@@ -38,12 +38,12 @@ function isDeepSeek(baseURL, model) {
   return host === 'deepseek.com' || host.endsWith('.deepseek.com') || /deepseek/i.test(String(model || ''));
 }
 
-function buildChatPayload({ baseURL, model, messages }, mode = 'auto') {
+function buildChatPayload({ baseURL, model, messages, stream = false }, mode = 'auto') {
   const payload = {
     model: String(model || '').trim(),
     messages,
     temperature: 0,
-    stream: false,
+    stream: Boolean(stream),
   };
   if (mode === 'plain') return payload;
   if (mode === 'deepseek' || (mode === 'auto' && isDeepSeek(baseURL, model))) {
@@ -88,12 +88,19 @@ async function callUpstream(url, headers, payload, { fetcher = fetch, inContaine
   }
 }
 
-async function requestChat({ config, messages, fetcher = fetch, inContainer = false, signal }) {
-  if (!config || typeof config.baseURL !== 'string' || !config.baseURL.trim() || typeof config.model !== 'string' || !config.model.trim()) {
+async function sendWithRetry({ config, messages, stream = false, fetcher = fetch, inContainer = false, signal }) {
+  if (
+    !config ||
+    typeof config.baseURL !== 'string' ||
+    !config.baseURL.trim() ||
+    typeof config.model !== 'string' ||
+    !config.model.trim()
+  ) {
     throw new Error('请先在设置中完成大模型配置。');
   }
   const url = endpointFor(config.baseURL);
   const headers = { 'Content-Type': 'application/json' };
+  if (stream) headers.Accept = 'text/event-stream';
   if (typeof config.apiKey === 'string' && config.apiKey.trim()) {
     headers.Authorization = `Bearer ${config.apiKey.trim()}`;
   }
@@ -101,23 +108,29 @@ async function requestChat({ config, messages, fetcher = fetch, inContainer = fa
   const deepseek = isDeepSeek(config.baseURL, config.model);
   const modes = deepseek ? ['deepseek', 'plain'] : ['openai', 'plain'];
   let response;
-  let detail = '';
 
   for (let i = 0; i < modes.length; i++) {
-    const payload = buildChatPayload({ baseURL: config.baseURL, model: config.model, messages }, modes[i]);
+    const payload = buildChatPayload(
+      { baseURL: config.baseURL, model: config.model, messages, stream },
+      modes[i],
+    );
     try {
       response = await callUpstream(url, headers, payload, { fetcher, inContainer, signal });
     } catch (err) {
       if (err?.name === 'AbortError') throw new Error('模型请求超时，请稍后重试。');
       throw new Error('无法连接模型服务，请检查 Base URL 与网络连通性。');
     }
-    if (response.ok) break;
-    detail = (await response.text().catch(() => '')).slice(0, 240);
+    if (response.ok) return response;
+    const detail = (await response.text().catch(() => '')).slice(0, 240);
     if (i === modes.length - 1 || !shouldRetryWithoutParam(response.status, detail)) {
       throw new Error(`模型服务返回 HTTP ${response.status}${detail ? `：${detail}` : ''}`);
     }
   }
+  return response;
+}
 
+async function requestChat({ config, messages, fetcher = fetch, inContainer = false, signal }) {
+  const response = await sendWithRetry({ config, messages, stream: false, fetcher, inContainer, signal });
   const data = await response.json().catch(() => null);
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) {
@@ -126,4 +139,64 @@ async function requestChat({ config, messages, fetcher = fetch, inContainer = fa
   return content;
 }
 
-module.exports = { endpointFor, isDeepSeek, buildChatPayload, requestChat };
+async function requestChatStream({
+  config,
+  messages,
+  onDelta = () => {},
+  fetcher = fetch,
+  inContainer = false,
+  signal,
+}) {
+  const response = await sendWithRetry({ config, messages, stream: true, fetcher, inContainer, signal });
+  const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase();
+  // Graceful fallback if an OpenAI-compatible provider ignores stream=true and returns JSON.
+  if (!response.body || contentType.includes('application/json')) {
+    const data = await response.json().catch(() => null);
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('模型没有返回可读取的内容。');
+    }
+    onDelta(content);
+    return content;
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let full = '';
+
+  const processLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (!line || !line.startsWith('data:')) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') return;
+    let chunk;
+    try {
+      chunk = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    const delta = chunk?.choices?.[0]?.delta?.content;
+    if (typeof delta === 'string' && delta.length > 0) {
+      full += delta;
+      onDelta(delta);
+    }
+  };
+
+  for await (const raw of response.body) {
+    buffer += typeof raw === 'string' ? raw : decoder.decode(raw, { stream: true });
+    let idx;
+    while ((idx = buffer.indexOf('\n')) >= 0) {
+      processLine(buffer.slice(0, idx));
+      buffer = buffer.slice(idx + 1);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) processLine(buffer);
+
+  if (!full.trim()) {
+    throw new Error('模型没有返回可读取的内容。');
+  }
+  return full;
+}
+
+module.exports = { endpointFor, isDeepSeek, buildChatPayload, requestChat, requestChatStream };

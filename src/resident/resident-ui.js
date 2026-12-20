@@ -11,11 +11,23 @@ function createResidentUI() {
     hints: true,
     sound: true,
     volume: 0.28,
+    wakeWord: true,
+    tts: true,
+    ttsVoice: 'zh',
+    ttsSpeed: 1,
+    ttsVolume: 0.85,
   };
   const choices = {
     mode: { actor: '人物执行', instant: '立即执行' },
     pace: { slow: '慢悠悠', normal: '正常', fast: '快节奏' },
     follow: { manual: '手动' },
+    ttsVoice: {
+      zh: '中文 · 小栖 (Matcha)',
+      en: 'English · Miya (Amy)',
+      ja: '日本語 · Miya (Miko)',
+      ko: '한국어 · Miya (KSS)',
+      fr: 'Français · Miya (Siwis)',
+    },
   };
   const activities = {
     drink: '喝水',
@@ -32,7 +44,8 @@ function createResidentUI() {
   function valid(key, value) {
     if (!Object.hasOwn(values, key) || typeof value !== typeof values[key]) return false;
     if (key === 'speed') return value >= 0.5 && value <= 3;
-    if (key === 'volume') return value >= 0 && value <= 1;
+    if (key === 'volume' || key === 'ttsVolume') return value >= 0 && value <= 1;
+    if (key === 'ttsSpeed') return value >= 0.7 && value <= 1.4;
     return !choices[key] || Object.hasOwn(choices[key], value);
   }
   const legacyLoad = () => { try { return JSON.parse(localStorage.getItem(storageKey)); } catch { return null; } };
@@ -70,7 +83,7 @@ function createResidentUI() {
       return true;
     },
   });
-  const ui = { prefs, update, project, sound, setFocused, onChange: null, onFocus: null };
+  const ui = { prefs, update, project, sound, setFocused, onChange: null, onFocus: null, onPreviewVoice: null };
   const gear = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
     <path d="M9.9 2h4.2l.65 2.6 1.85 1.07 2.6-.75 2.1 3.65-1.9 1.92v3.02l1.9 1.92-2.1 3.65-2.6-.75-1.85 1.07-.65 2.6H9.9l-.65-2.6-1.85-1.07-2.6.75-2.1-3.65 1.9-1.92v-3.02L2.7 8.57l2.1-3.65 2.6.75L9.25 4.6Z"/><circle cx="12" cy="12" r="3.45"/></svg>`;
   $('.top .actions').insertAdjacentHTML(
@@ -156,6 +169,13 @@ function createResidentUI() {
           <section><h3>${icon('Focus')}镜头与提示</h3>
             <p class="residentCameraNote">设备任务和全屋彩蛋不会改变当前镜头。点“找我”可手动跟拍；需要窗帘近景时请用镜头按钮切换。</p>
             ${toggle('hints', '对话气泡', '显示敲门、回应和呼唤灿灿时的对话。')}
+          </section>
+          <section><h3>${icon('Volume2')}小栖 / Miya 语音交互</h3>
+            ${toggle('wakeWord', '语音唤醒', '免手势唤醒：中文说“你好 小栖”或“嗨 小栖”，其他语言说“Hi Miya”（纯本机离线监听）。')}
+            ${toggle('tts', '回复语音播报', '本地五语高速神经语音（中 / 英 / 日 / 韩 / 法），按回复语种自动切换并流式播报。')}
+            <div class="residentRow residentVoiceRow"><span>试听语种</span><div class="ttsVoicePick"><select id="residentTtsVoice" data-pref="ttsVoice" aria-label="试听语种">${Object.entries(choices.ttsVoice).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select><button type="button" id="ttsPreview">${icon('Play')}试听</button></div></div>
+            ${slider('ttsSpeed', '播报语速', 0.8, 1.3, 0.05)}
+            ${slider('ttsVolume', '播报音量', 0, 1, 0.01)}
           </section>
           <section>${toggle('sound', '动作音效')}${slider('volume', '音量', 0, 1, 0.01)}</section>
           <details id="residentDaily"><summary>${icon('Sparkles')}看看我的日常${icon('ChevronDown')}</summary>
@@ -255,6 +275,7 @@ function createResidentUI() {
       label.disabled = false;
     }
   };
+  $('#ttsPreview').onclick = () => ui.onPreviewVoice?.(prefs.ttsVoice, prefs.ttsSpeed);
   settings.onclick = () => {
     showSettingsPage(false);
     $('#modelNotice').textContent = '';
@@ -326,6 +347,7 @@ function createResidentUI() {
       const key = input.dataset.pref;
       const disabled =
         (key === 'volume' && !prefs.sound) ||
+        ((key === 'ttsVoice' || key === 'ttsSpeed' || key === 'ttsVolume') && !prefs.tts) ||
         (key === 'pace' && !prefs.auto) ||
         (key === 'magic' && prefs.mode === 'instant');
       if (input.disabled !== disabled) input.disabled = disabled;
@@ -333,9 +355,10 @@ function createResidentUI() {
       const value = prefs[key];
       if (input.type === 'checkbox') input.checked = value;
       else if (input.type === 'radio') input.checked = input.value === value;
+      else if (input.tagName === 'SELECT') input.value = value;
       else {
         input.value = value;
-        const label = key === 'speed' ? `${value}×` : `${Math.round(value * 100)}%`;
+        const label = key === 'speed' || key === 'ttsSpeed' ? `${value}×` : `${Math.round(value * 100)}%`;
         input.nextElementSibling.textContent = label;
         input.setAttribute('aria-valuetext', label);
       }
@@ -470,6 +493,10 @@ function createResidentUI() {
       case 'call':
         tone(480, 710, 0.32, 0.21);
         tone(730, 650, 0.32, 0.2, 0.135);
+        break;
+      case 'wake':
+        tone(587, 622, 0.16, 0.19);
+        tone(880, 932, 0.24, 0.21, 0.095);
         break;
       case 'magic':
         [660, 880, 1109, 1320].forEach((n, i) => tone(n, n, 0.59, 0.18, i * 0.076));

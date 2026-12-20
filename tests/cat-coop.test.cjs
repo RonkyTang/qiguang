@@ -70,7 +70,7 @@ const dt = 1 / 60,
       tick();
       const p = kitty.position;
       assert(dist(p, prev) <= 3.81 * dt && Number.isFinite(p.angle + p.z));
-      assert(clearance(p.x, p.y) >= 0.234);
+      assert(p.z > 0.03 || clearance(p.x, p.y) >= 0.234);
     }
     assert(done(), JSON.stringify(kitty.info));
   }
@@ -199,8 +199,36 @@ const dt = 1 / 60,
     w.step(20);
     near(dist(w.pose, target), 0);
   }
+  // Regression 1: Cat in balcony while resident stands in living room calling cat (no deadlock).
+  for (const hx of [6.74, 6.8, 6.86]) {
+    const w = runtime.createCatWalk(random, { free: true, clearance, perches: true });
+    Object.assign(w.pose, { x: 6.76, y: 1.32, room: '阳台' });
+    const residentAt = { x: hx, y: 2.95 };
+    const callTarget = { x: hx, y: 3.42 };
+    assert(w.approach(callTarget, residentAt), `balcony blocked at resident x=${hx}`);
+    w.step(20);
+    assert(w.stopped);
+    near(dist(w.pose, callTarget), 0);
+  }
+  // Regression 2: Cat can jump onto sofa, TV cabinet, master bed, guest bed, NEVER dining table.
+  {
+    const w = runtime.createCatWalk(random, { free: true, clearance, perches: true });
+    const ids = w.perches.map((p) => p.id).sort();
+    assert.deepEqual(ids, ['guestBed', 'masterBed', 'sofa', 'tv']);
+    for (const p of w.perches) {
+      assert(!(p.x > 5.0 && p.y > 6.0 && p.y < 8.2), `perch must not be on dining table: ${p.id}`);
+      assert(w.hopToPerch(p.id));
+      w.step(20);
+      assert(w.stopped && w.pose.perch === p.label && Math.abs(w.pose.z - p.z) < 1e-4);
+    }
+    // Hops down cleanly when summoned to living room floor.
+    assert(w.approach(target, home));
+    w.step(20);
+    assert(w.stopped && w.pose.perch === '' && w.pose.z === 0);
+    near(dist(w.pose, target), 0);
+  }
   console.log(
-    'PASS: 90 repeat meetings, 620 interrupted routes in 7 areas, contact, cancellation, bedside yield',
+    'PASS: 90 repeat meetings, 620 interrupted routes in 7 areas, contact, cancellation, bedside yield, balcony pass, furniture perches',
   );
 })().catch((e) => {
   console.error(e);

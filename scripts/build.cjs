@@ -54,7 +54,9 @@ const parts = {
   '/*APP*/': [
     'src/speech/local-speech.js',
     'src/speech/asr-speech.js',
+    'src/speech/wake.js',
     'src/speech/speech.js',
+    'src/speech/tts.js',
     'src/app/model-command.js',
     'src/app/assistant.js',
     'src/app/app.js',

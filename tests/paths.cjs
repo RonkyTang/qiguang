@@ -34,6 +34,8 @@ const FILES = {
   'speech.js': 'src/speech/speech.js',
   'asr-speech.js': 'src/speech/asr-speech.js',
   'local-speech.js': 'src/speech/local-speech.js',
+  'wake.js': 'src/speech/wake.js',
+  'tts.js': 'src/speech/tts.js',
   'model.gz': 'assets/model.gz',
 };
 

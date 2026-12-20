@@ -1,6 +1,6 @@
 // Plan metres, as in scene.h. No timers: both locomotion and rests use step(seconds).
 // With { free: true }, wait at every stop (including reset) for depart('walk'|'trot'|'zoom').
-function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
+function createCatWalk(random = Math.random, { free = false, clearance, perches: enablePerches = false } = {}) {
   const pose = {};
   const between = (a, b) => a + (b - a) * random();
   const mix = (a, b, f) => a + (b - a) * f;
@@ -49,8 +49,17 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
     return 0.024 * ease(Math.min(1, Math.max(0, (0.2 - d) / 0.1225)));
   }
 
+  // Elevated furniture perches: sofa, TV cabinet, master bed, guest bed (dining table excluded).
+  const PERCHES = [
+    { id: 'sofa', label: '沙发上', room: '客厅', x: 5.88, y: 3.22, z: 0.56, angle: 0, launch: { x: 6.56, y: 3.22 } },
+    { id: 'tv', label: '电视柜上', room: '客厅', x: 7.66, y: 3.82, z: 0.46, angle: Math.PI, launch: { x: 6.88, y: 3.82 } },
+    { id: 'masterBed', label: '主卧床上', room: '主卧', x: 3.65, y: 3.8, z: 0.93, angle: 0.65, launch: { x: 4.28, y: 4.46 } },
+    { id: 'guestBed', label: '次卧床上', room: '次卧', x: 1.45, y: 6.15, z: 0.665, angle: -0.45, launch: { x: 2.26, y: 5.75 } },
+  ];
+
   let here, choices, wait, first, path, index, time, turn, startAngle, hopDue, hops;
   let detached, yielding, lastHuman, escape, hold;
+  let leap, currentPerch, pendingPerch;
   function reset() {
     Object.assign(pose, {
       x: 6.86,
@@ -61,10 +70,12 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
       speed: 0,
       air: 0,
       room: '客厅',
+      ...(enablePerches ? { perch: '' } : {}),
     });
     here = lounge;
     detached = yielding = false;
     lastHuman = escape = null;
+    leap = currentPerch = pendingPerch = null;
     hold = 0;
     choices = [];
     wait = free ? 0 : 3;
@@ -140,13 +151,17 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
     { x: 7.09, y: 3.35 },
   );
   function connect(goal, person) {
-    return floorRoute(goal, person, false) || floorRoute(goal, person, true);
+    return (
+      floorRoute(goal, person, false) ||
+      floorRoute(goal, person, true) ||
+      (person ? floorRoute(goal, person, true, 0.26) : null)
+    );
   }
-  function floorRoute(goal, person, narrow) {
+  function floorRoute(goal, person, narrow, maxGap = narrow ? 0.34 : 0.412) {
     const start = { x: pose.x, y: pose.y };
     if (distance(start, goal) < 1e-7) return null;
     const gap = person
-      ? Math.max(0, Math.min(0.412, distance(start, person) - 0.007, distance(goal, person)))
+      ? Math.max(0, Math.min(maxGap, distance(start, person) - 0.007, distance(goal, person)))
       : 0;
     const tight = clearance && clearance(start.x, start.y) < 0.278;
     function safe(p) {
@@ -174,12 +189,18 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
       nodes.push(
         { x: 6.747, y: 0.61 },
         { x: 6.746, y: 1.33 },
+        { x: 6.74, y: 1.62 },
         { x: 6.64, y: 1.82 },
         { x: 6.23, y: 1.64 },
         { x: 6.456, y: 1.592 },
+        { x: 6.52, y: 2.15 },
+        { x: 6.38, y: 2.28 },
         { x: 6.382, y: 2.865 },
         { x: 6.38, y: 3.5 },
         { x: 6.56, y: 3.61 },
+        { x: 7.04, y: 2.18 },
+        { x: 7.12, y: 2.55 },
+        { x: 7.12, y: 3.62 },
       );
     if (tight || narrow) {
       for (let i = 0; i < 12; i++) {
@@ -343,9 +364,66 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
     }
   }
 
+  function startLeap(to, targetPerch, after = null) {
+    const d = distance(pose, to);
+    const jumpAngle = d > 1e-4 ? Math.atan2(to.y - pose.y, to.x - pose.x) : to.angle;
+    leap = {
+      from: { x: pose.x, y: pose.y, z: pose.z, angle: pose.angle },
+      to: { x: to.x, y: to.y, z: to.z ?? 0, angle: to.angle ?? jumpAngle },
+      jumpAngle: nearest(pose.angle, jumpAngle),
+      t: 0,
+      duration: Math.max(0.42, Math.min(0.62, 0.34 + d * 0.28)),
+      peak: Math.max(pose.z, to.z ?? 0) + 0.22,
+      perch: targetPerch || null,
+      after,
+    };
+    path = null;
+    pose.perch = '';
+    currentPerch = null;
+  }
+
+  function stepLeap(dt) {
+    const used = Math.min(dt, leap.duration - leap.t);
+    leap.t += used;
+    const u = Math.min(1, leap.t / leap.duration);
+    const s = ease(u);
+    pose.x = mix(leap.from.x, leap.to.x, s);
+    pose.y = mix(leap.from.y, leap.to.y, s);
+    const baseZ = mix(leap.from.z, leap.to.z, u);
+    const lift = Math.max(0.08, leap.peak - (leap.from.z + leap.to.z) / 2);
+    pose.air = 4 * u * (1 - u);
+    pose.ground = u > 0.85 ? leap.to.z : leap.from.z;
+    pose.z = baseZ + lift * pose.air;
+    const landAngle = nearest(leap.jumpAngle, leap.to.angle);
+    pose.angle = u < 0.72 ? mix(leap.from.angle, leap.jumpAngle, ease(u / 0.72)) : mix(leap.jumpAngle, landAngle, ease((u - 0.72) / 0.28));
+    pose.speed = distance(leap.from, leap.to) / leap.duration;
+    pose.room = leap.perch && u > 0.5 ? leap.perch.room : room(pose.x, pose.y);
+    if (u >= 1) {
+      pose.x = leap.to.x;
+      pose.y = leap.to.y;
+      pose.z = pose.ground = leap.to.z;
+      pose.angle = leap.to.angle;
+      pose.air = 0;
+      pose.speed = 0;
+      currentPerch = leap.perch;
+      pose.perch = currentPerch ? currentPerch.label : '';
+      pose.room = currentPerch ? currentPerch.room : room(pose.x, pose.y);
+      detached = !currentPerch;
+      const after = leap.after;
+      leap = null;
+      if (after) after();
+    }
+    return used;
+  }
+
   function step(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return pose;
     while (dt > 0) {
+      if (leap) {
+        dt -= stepLeap(dt);
+        if (free && !leap && !path) break;
+        continue;
+      }
       if (wait > 0) {
         const rest = Math.min(wait, dt);
         wait -= rest;
@@ -367,6 +445,14 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
       } else {
         move(duration);
         path = null;
+        if (pendingPerch) {
+          const target = pendingPerch;
+          pendingPerch = null;
+          if (!lastHuman || distance(lastHuman, target) >= 0.85) {
+            startLeap(target, target, null);
+            continue;
+          }
+        }
         if (free) break; // discard leftover time; only depart() can start another trip
         wait = random() < 0.26 ? between(0.32, 0.8) : between(1.1, 3.2);
       }
@@ -378,12 +464,61 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
     wait = 0; // an interaction in mid-stride or mid-hop leaves its phase untouched
   }
 
+  function pickPerch() {
+    const candidates = PERCHES.filter(
+      (p) => (!lastHuman || distance(lastHuman, p) >= 0.95) && (!currentPerch || p.id !== currentPerch.id),
+    );
+    if (!candidates.length) return null;
+    const sameRoom = candidates.filter((p) => p.room === pose.room);
+    const pool = sameRoom.length && random() < 0.65 ? sameRoom : candidates;
+    return pool[Math.floor(random() * pool.length)];
+  }
+
+  function hopToPerch(targetOrId, gait = 'trot') {
+    if (path || leap) return false;
+    const target =
+      typeof targetOrId === 'string'
+        ? PERCHES.find((p) => p.id === targetOrId)
+        : targetOrId || pickPerch();
+    if (!target) return false;
+    if (currentPerch) {
+      const fromPerch = currentPerch;
+      startLeap({ ...fromPerch.launch, z: 0 }, null, () => {
+        hopToPerch(target, gait);
+      });
+      return true;
+    }
+    if (distance(pose, target.launch) < 0.16) {
+      startLeap(target, target, null);
+      return true;
+    }
+    const samples = (lastHuman && connect(target.launch, lastHuman)) || connect(target.launch);
+    if (!samples) return false;
+    pendingPerch = target;
+    detached = true;
+    plan(gait, samples);
+    return true;
+  }
+
   function depart(gait = 'walk') {
-    if (path || !['walk', 'trot', 'zoom'].includes(gait)) return false;
+    if (path || leap || !['walk', 'trot', 'zoom'].includes(gait)) return false;
+    if (currentPerch) {
+      const fromPerch = currentPerch;
+      startLeap({ ...fromPerch.launch, z: 0 }, null, () => {
+        detached = true;
+        depart(gait);
+      });
+      return true;
+    }
+    if (enablePerches && gait !== 'zoom' && random() < 0.28) {
+      if (hopToPerch(null, gait)) return true;
+    }
     if (detached) {
-      // Rejoin the normal station tree from a sidestep or an early set-down.
+      // Rejoin the normal station tree from a sidestep or an early set-down,
+      // routing around the resident if they are standing in the passage.
       const goal = freeGoal(false);
-      const samples = connect({ x: (goal.x0 + goal.x1) / 2, y: (goal.y0 + goal.y1) / 2 });
+      const target = { x: (goal.x0 + goal.x1) / 2, y: (goal.y0 + goal.y1) / 2 };
+      const samples = (lastHuman && connect(target, lastHuman)) || connect(target);
       if (!samples) return false;
       here = goal;
       detached = false;
@@ -394,12 +529,21 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
 
   function stop() {
     path = null;
+    pendingPerch = null;
     pose.speed = 0;
     detached = true;
     yielding = false;
     escape = lastHuman = null;
   }
   function approach(goal, person) {
+    if (leap) return false;
+    if (currentPerch) {
+      const fromPerch = currentPerch;
+      startLeap({ ...fromPerch.launch, z: 0 }, null, () => {
+        approach(goal, person);
+      });
+      return true;
+    }
     const samples = connect(goal, person);
     if (!samples && distance(pose, goal) >= 1e-7) return false;
     stop();
@@ -445,6 +589,14 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
   function avoid(h, dt, awake) {
     const prev = lastHuman;
     lastHuman = h;
+    if (leap) return false;
+    if (currentPerch) {
+      if (h && awake && distance(pose, h) < 0.85) {
+        const fromPerch = currentPerch;
+        startLeap({ ...fromPerch.launch, z: 0 }, null, null);
+      }
+      return false;
+    }
     const d = h ? distance(pose, h) : Infinity;
     // A sprint can cover over a metre in one hop. Do not start one on a
     // collision course; a hop already in progress always finishes its arc.
@@ -505,12 +657,14 @@ function createCatWalk(random = Math.random, { free = false, clearance } = {}) {
   return {
     ...walk,
     depart,
+    hopToPerch,
+    perches: PERCHES.map(({ id, label, room: r, x, y, z }) => ({ id, label, room: r, x, y, z })),
     approach,
     avoid,
     stop,
     room,
     get stopped() {
-      return path === null; // a pivot is already part of the next trip
+      return path === null && leap === null; // a pivot or leap is already part of the next trip
     },
   };
 }

@@ -4,12 +4,13 @@
 
 **회전하고, 대화하고, 일상이 살아 숨 쉬는 3D 스마트홈 시뮬레이터**
 
-실감 나는 WebGL 2 3D 주택, 10개 조명 회로와 3개 커튼, 실시간 날씨·낮밤 변화, 로컬 **SenseVoice INT8** 중국어 음성 비서, 자율적으로 생활하는 거주자, 그리고 고양이 「灿灿」을 하나의 브라우저 화면에 담았습니다.
+실감 나는 WebGL 2 3D 주택, 10개 조명 회로와 3개 커튼, 실시간 날씨·낮밤 변화, **DeepSeek / OpenAI 호환 LLM 제어**, 로컬 **SenseVoice INT8** 음성 인식과 **5개 언어 고속 스트리밍 음성 출력(중 / 영 / 일 / 한 / 불)**, 자율적으로 생활하는 거주자, 그리고 고양이 「灿灿」을 하나의 브라우저 화면에 담았습니다.
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-7c6cf0?style=flat-square)](../LICENSE)
 [![Docker](https://img.shields.io/badge/Docker-Full_Featured-2496ed?style=flat-square&logo=docker&logoColor=white)](#원클릭-실행-전체-기능-docker-버전)
 [![WebGL 2](https://img.shields.io/badge/Render-WebGL_2-967afa?style=flat-square)](#핵심-기능)
-[![ASR](https://img.shields.io/badge/Voice-SenseVoice_INT8_Local-58b89a?style=flat-square)](#음성-명령-예시)
+[![ASR](https://img.shields.io/badge/ASR-SenseVoice_INT8-58b89a?style=flat-square)](#음성-명령-및-5개-언어-스트리밍-음성-출력)
+[![TTS](https://img.shields.io/badge/TTS-5_Languages_VITS-e08a58?style=flat-square)](#음성-명령-및-5개-언어-스트리밍-음성-출력)
 
 [简体中文](../README.md) · [English](README.en.md) · [日本語](README.ja.md) · **한국어** · [Français](README.fr.md)
 
@@ -25,7 +26,7 @@
 
 ## 원클릭 실행 (전체 기능 Docker 버전)
 
-로컬 음성 인식을 포함한 **모든 기능을 별도 설정 없이 바로 사용할 수 있도록 Docker 실행 방식만 지원**합니다. WebGL 2 3D 공간, 조명·커튼 애니메이션, 거주자 및 고양이 상호작용, 날씨 연동, 그리고 컨테이너에 상주 예열되는 **SenseVoice INT8 로컬 오프라인 중국어 음성 인식**이 함께 실행됩니다.
+로컬 음성 인식 및 5개 언어 로컬 음성 합성을 포함한 **모든 기능을 별도 설정 없이 바로 사용할 수 있도록 Docker 실행 방식만 지원**합니다. WebGL 2 3D 공간, 조명·커튼 애니메이션, 거주자 및 고양이 상호작용, 날씨 연동, **DeepSeek / OpenAI 호환 LLM 명령(SQLite 영속 저장)**, 상주 예열되는 **SenseVoice INT8** 음성 인식, 그리고 **한국어 / 중국어 / 영어 / 일본어 / 프랑스어**를 지원하는 **고속 로컬 VITS 신경망 스트리밍 음성 출력**이 함께 실행됩니다.
 
 ### 사전 요구 사항
 
@@ -51,7 +52,7 @@ start.bat
 
 > Windows에서는 파일 탐색기에서 `start.bat`을 더블 클릭하여 바로 실행할 수도 있습니다.
 
-스크립트가 Docker 환경을 확인한 뒤 `web`과 `asr` 컨테이너를 빌드·실행하고, 헬스체크가 완료되면 브라우저에서 **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)** 을 자동으로 엽니다.
+스크립트가 Docker 환경을 확인한 뒤 `web`(프런트엔드 게이트웨이 + SQLite + SSE 모델 프록시), `asr`(SenseVoice INT8 음성 인식), `tts`(5개 언어 고속 VITS 음성 합성) 3개 컨테이너를 빌드·실행하고, 헬스체크가 완료되면 브라우저에서 **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)** 을 자동으로 엽니다.
 
 <details>
 <summary>관리 명령어 및 커스텀 모델 미러 설정</summary>
@@ -65,13 +66,13 @@ start.bat
 | 서비스 재시작 | `./start.sh restart` | `start.bat restart` |
 | 중지 및 컨테이너 정리 | `./start.sh stop` | `start.bat stop` |
 
-- **최초 빌드**: Hugging Face에서 약 **229 MB**의 SenseVoice INT8 모델을 다운로드하고 **SHA-256 무결성 검증**을 수행합니다. 이후에는 Docker 레이어 캐시가 사용되어 몇 초 만에 시작됩니다.
+- **최초 빌드**: 다국어 SenseVoice INT8 음성 인식 모델과 5개 언어 22.05 kHz 신경망 음성 합성 모델(중 / 영 / 일 / 한 / 불, 총 약 **580 MB**, 자동 미러 폴백 지원)을 다운로드하고 **SHA-256 무결성 검증**을 수행합니다. 이후에는 Docker 레이어 캐시가 사용되어 몇 초 만에 시작됩니다.
 - **커스텀 미러 사용**:
   ```sh
   ./start.sh --mirror "https://your-mirror.example/model.int8.onnx"
   ```
   또는 `SENSEVOICE_MODEL_URL` 환경 변수를 지정하세요(고정 버전의 SHA-256과 일치해야 함).
-- **보안 설계**: `asr` 컨테이너는 내부 격리 네트워크(`internal: true`)에서 상주 CPU 추론을 수행하며 외부 포트를 열지 않습니다. 두 컨테이너 모두 읽기 전용 파일시스템으로 실행되며, `web`은 `127.0.0.1:8756`에만 바인딩됩니다.
+- **보안 설계**: `asr`과 `tts` 컨테이너는 내부 격리 네트워크(`internal: true`)에서 시작 시 전 언어 예열 및 상주 CPU 추론을 수행하며 외부 포트를 열지 않습니다. 3개 컨테이너 모두 읽기 전용 파일시스템으로 실행되며(SQLite 설정은 `qiguang-data` 영속 볼륨에 보관), `web`은 `127.0.0.1:8756`에만 바인딩됩니다.
 
 </details>
 
@@ -107,21 +108,22 @@ start.bat
 
 ---
 
-### 4. 자연어 모델 명령 및 설정
+### 4. 자연어 LLM 명령 및 SQLite 영속화
 
-- 오른쪽 상단 설정을 누르면 넓은 사이드 패널이 열립니다. 별도의 모델 설정 페이지에서 OpenAI 호환 Chat Completions Base URL, API 키, 모델 이름을 입력하고 연결을 테스트할 수 있습니다.
-- 설정은 현재 브라우저에만 저장됩니다. 로컬 모델 주소도 지원하지만 브라우저 CORS 요청을 허용해야 합니다.
-- 음성 최종 인식 결과와 텍스트 명령은 동일한 다국어 모델 해석 경로를 사용하며 복합 명령도 처리합니다. 모델 출력은 알려진 시뮬레이션 기기 작업으로 제한되고 기존 권한 및 상태 검증을 거칩니다. 설정 누락, 파싱 또는 연결 실패 시 기기 상태를 변경하지 않습니다.
+- 오른쪽 상단 설정을 눌러 넓은 사이드 패널의 「모델 설정」 페이지에서 **DeepSeek**(예: `https://api.deepseek.com`, `thinking: { type: "disabled" }` 자동 전송으로 사고 모드 비활성화) 또는 임의의 **OpenAI 호환 Chat Completions API**의 Base URL, API 키, 모델 이름을 입력하고 원클릭 연결 테스트를 할 수 있습니다.
+- 거주자 환경설정, 음성 출력 설정, 모델 설정은 모두 `web` 컨테이너의 SQLite 데이터베이스(`/app/data/qiguang.sqlite`, `qiguang-data` 영속 볼륨)에 저장되어 재시작 및 이미지 업데이트 후에도 유지됩니다.
+- 모든 모델 요청은 서버 측 프록시를 통해 SSE 스트리밍으로 전달되므로 브라우저 CORS 설정이 필요 없으며 API 키도 프런트엔드로 노출되지 않습니다. 모델 출력은 알려진 시뮬레이션 기기 작업으로 제한되고 기존 권한 및 상태 검증을 거칩니다.
 
-### 5. SQLite 설정 영속화
+### 5. 어시스턴트 「小栖 / Miya」, 음성 호출 및 5개 언어 고속 스트리밍 음성 출력
 
-- 주민 환경설정과 모델 설정은 web 컨테이너의 SQLite 데이터베이스에 저장되며 브라우저 `localStorage`는 기본 저장소가 아닙니다.
-- Docker Compose는 `/app/data/qiguang.sqlite`를 `qiguang-data` 영속 볼륨에 보관하므로 재시작과 이미지 업데이트 후에도 설정이 유지됩니다.
-- 모델 요청에는 `reasoning_effort: "none"`을 지정해 사고/추론 모드를 끄고, 프롬프트에서도 제한된 JSON 외의 추론 출력을 금지합니다.
+- **어시스턴트 이름·핸즈프리 음성 호출·연속 대화**: 중국어 이름은 **小栖**, 한국어·영어 등 비중국어 환경에서는 **Miya**로 응답합니다. 오프라인 음성 호출이 기본 활성화되어 있으며, 중국어는 **`你好 小栖`** 또는 **`嗨 小栖`**, 기타 언어는 **`Hi Miya`**로 호출할 수 있습니다. 되묻기 질문 후에는 마이크가 자동으로 이어서 열려 연속 대화가 가능합니다.
+- **자연스러운 5개 언어 스트리밍 합성**: LLM 응답은 SSE로 스트리밍 수신되어 자연스러운 문절 단위로 분할·병렬 사전 합성되며, 첫 문절이 준비되는 즉시 Web Audio로 끊김 없이 재생됩니다(약 100–200 ms 초저지연).
+- 로컬 `tts` 컨테이너는 22.05 kHz 고품질 신경망 음성 모델을 내장해 **중국어(Matcha-TTS + Vocos)·영어(Piper Amy)·일본어(Piper-Plus Miko + OpenJTalk 억양)·한국어(Mimic3 KSS)·프랑스어(Piper Siwis)**를 자동 감지하고 오프라인 CPU 추론으로 발화합니다.
+- 완성도 높은 음성 UX: **오브 클릭 또는 `Esc` 즉시 중단(Barge-in)**, 발화 중 **배경 음악 자동 볼륨 감쇠(Audio Ducking)**, **오브 음파 연동 애니메이션 및 호출 대기 링**, 설정 패널의 호출/출력 토글·5개 언어 미리 듣기·속도/볼륨 슬라이더를 제공합니다.
 
-## 음성 명령 예시
+## 음성 명령 및 5개 언어 스트리밍 음성 출력
 
-우측 하단의 **빛나는 오브**를 클릭하고 중국어(표준어)로 말하면 말을 마친 뒤 자동 전송됩니다. 옆의 키보드 버튼으로 텍스트 입력 및 기록 확인도 가능합니다.
+우측 하단의 **빛나는 오브**를 클릭해 말하면 발화 종료 후 자동 전송되며, 옆의 키보드 버튼으로 한국어·중국어·영어·일본어·프랑스어 텍스트 입력 및 기록 확인도 가능합니다.
 
 | 상황 | 중국어 명령 예시 | 의미 |
 | --- | --- | --- |
@@ -149,22 +151,22 @@ qiguang/
 │   ├── scene/                 # WebGL 2 렌더링, 광학/오디오, 커튼, 평면도
 │   ├── resident/              # 거주자 모델, 내비게이션, 작업 큐, 일상, 추적 카메라
 │   ├── cat/                   # 灿灿 모델, 거리장 보행, 생활 AI, 오디오 합성
-│   ├── speech/                # 음성 컨트롤러 및 ASR 어댑터
+│   ├── speech/                # 음성 컨트롤러, ASR 어댑터, 음성 호출(wake.js) 및 스트리밍 TTS(tts.js)
 │   └── styles/                # 스타일시트
 ├── assets/                    # 압축 3D 메시(model.gz), 아이콘 스프라이트, 텍스처
 ├── baker/                     # 오프라인 C++17 지오메트리/라이트맵 베이커
-├── server/                    # Web / ASR 게이트웨이(serve.cjs)
+├── server/                    # Web / SQLite / SSE 모델 프록시 / 음성 게이트웨이
 ├── scripts/                   # 단일 HTML 번들러(build.cjs)
 ├── dist/                      # 빌드 결과물(栖光-实景住宅.html)
-├── voice/                     # SenseVoice INT8 서비스, OpenCC 변환, 음성 라우트
-├── tests/                     # 14개 유닛 테스트 + browser/ E2E 테스트
+├── voice/                     # SenseVoice ASR(sensevoice/), 5개 언어 VITS TTS(tts/), OpenCC, 라우트
+├── tests/                     # 16개 유닛 테스트 + browser/ E2E 테스트
 └── docs/                      # 다국어 README 및 스크린샷
 ```
 
 Node.js 18+ 환경에서 별도 설치 없이 실행할 수 있습니다:
 
 ```sh
-npm test            # 14개 전체 유닛 테스트 실행
+npm test            # 16개 전체 유닛 테스트 실행
 npm run build       # dist/栖光-实景住宅.html 다시 빌드
 ./start.sh          # Docker 재빌드 및 전체 기능 검증
 ```

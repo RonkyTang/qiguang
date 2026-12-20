@@ -97,11 +97,69 @@ function createAssistant() {
   const pending = new Map();
   const cursors = new WeakMap();
   let previous, question, generation = 0;
+  const choiceLabels = {
+    en: {
+      客餐厅: 'Living & Dining',
+      客厅: 'Living Room',
+      主卧: 'Master Bedroom',
+      次卧: 'Guest Room',
+      厨房: 'Kitchen',
+      卫生间: 'Bathroom',
+      阳台: 'Balcony',
+      玄关: 'Entryway',
+      全部: 'All',
+      取消: 'Cancel',
+      retry: 'Retry',
+    },
+    ja: {
+      客餐厅: 'リビング',
+      客厅: 'リビング',
+      主卧: '主寝室',
+      次卧: '子ども部屋',
+      厨房: 'キッチン',
+      卫生间: 'バスルーム',
+      阳台: 'ベランダ',
+      玄关: '玄関',
+      全部: 'すべて',
+      取消: 'キャンセル',
+      retry: '再試行',
+    },
+    ko: {
+      客餐厅: '거실',
+      客厅: '거실',
+      主卧: '안방',
+      次卧: '작은방',
+      厨房: '주방',
+      卫生间: '욕실',
+      阳台: '발코니',
+      玄关: '현관',
+      全部: '전체',
+      取消: '취소',
+      retry: '다시 시도',
+    },
+    fr: {
+      客餐厅: 'Salon',
+      客厅: 'Salon',
+      主卧: 'Chambre',
+      次卧: 'Chambre 2',
+      厨房: 'Cuisine',
+      卫生间: 'Salle de bain',
+      阳台: 'Balcon',
+      玄关: 'Entrée',
+      全部: 'Tout',
+      取消: 'Annuler',
+      retry: 'Réessayer',
+    },
+  };
   function reply(e, pinned = false) {
+    const lang = e.lang || dialogLang || 'zh';
+    const map = choiceLabels[lang];
     const options = pinned ? [...(lab.s.ask.device === 'curtain' ? ['主卧','次卧','客厅'] : zoneNames), '全部', '取消'] :
       e.code === 'failed' && parse(e.text,null,null).kind === 'set' ? [e.text] : [];
-    const buttons = options.length ? `<div class="choices">${options.map(t => `<button data-say="${escapeHTML(t)}">${pinned ? escapeHTML(t) : '重新尝试'}</button>`).join('')}</div>` : '';
-    return post(`<div class="reply">${escapeHTML(e.msg)}${buttons}${result(e)}</div>`, 'answer', pinned);
+    const buttons = options.length
+      ? `<div class="choices">${options.map(t => `<button data-say="${escapeHTML(t)}">${escapeHTML(pinned ? (map?.[t] || t) : (map?.retry || '重新尝试'))}</button>`).join('')}</div>`
+      : '';
+    return post(`<div class="reply">${escapeHTML(e.displayMsg || e.msg)}${buttons}${result(e)}</div>`, 'answer', pinned);
   }
   function finished(e) {
     const id = generation;
@@ -147,7 +205,7 @@ function createAssistant() {
     const from = cursors.get(lab) ?? 0;
     cursors.set(lab, log.length);
     for (const e of log.slice(from)) {
-      if (e.code !== 'role') post(escapeHTML(e.text), 'bubble');
+      if (e.code !== 'role') post(escapeHTML(e.displayText || e.text), 'bubble');
       if (e.code === 'ask') continue;
       if (e.code === 'queued' || e.code === 'running') pending.set(e,reply(e));
       else finished(e);
@@ -156,42 +214,142 @@ function createAssistant() {
     if (history.open) renderHistory();
   }
 
+  let wakeState = 'off';
+  let followUpListen = false;
+  let dialogLang = 'zh';
+  const speechLabels = {
+    zh: { idle: '', starting: '正在准备语音…', listening: '正在听…', processing: '正在识别…' },
+    en: { idle: '', starting: 'Starting voice…', listening: 'Listening…', processing: 'Recognizing…' },
+    ja: { idle: '', starting: '音声を準備中…', listening: '聞いています…', processing: '認識中…' },
+    ko: { idle: '', starting: '음성 준비 중…', listening: '듣고 있어요…', processing: '인식 중…' },
+    fr: { idle: '', starting: 'Préparation vocale…', listening: 'À l’écoute…', processing: 'Reconnaissance…' },
+  };
+  function paintSpeechState(state = speech.state) {
+    const table = speechLabels[dialogLang] || speechLabels.zh;
+    $('#speechState').textContent = table[state] || '';
+  }
+  function setDialogLang(lang) {
+    if (!lang || !speechLabels[lang] || dialogLang === lang) return;
+    dialogLang = lang;
+    if (speech.state !== 'idle') paintSpeechState(speech.state);
+  }
+  function updateOrbTitle(state = speech.state) {
+    const active = state !== 'idle';
+    voice.title = active
+      ? '再点结束 · Esc 取消'
+      : wakeState === 'armed'
+        ? '语音唤醒待命中（说“你好 小栖” / “嗨 小栖” / “Hi Miya”）· 点击直接说话'
+        : '点击说话';
+    voice.setAttribute('aria-label', active ? '结束语音输入' : '小栖 / Miya，点击说话');
+  }
   const speech = createSpeechController({
     onState(state) {
       const active = state !== 'idle';
+      if (!active) {
+        followUpListen = false;
+        if (typeof residentUI !== 'undefined' && residentUI.prefs.wakeWord && wake && !wake.active) {
+          void wake.enable();
+        }
+      }
       voice.dataset.state = state;
       voice.setAttribute('aria-pressed', String(active));
-      voice.title = active ? '再点结束 · Esc 取消' : '点击说话 · 说完自动发送';
-      voice.setAttribute('aria-label', active ? '结束语音输入' : '小栖，点击说话');
+      updateOrbTitle(state);
       $('#listening').hidden = !active;
-      $('#speechState').textContent = {idle:'', starting:'正在准备本机语音…', listening:'正在听，讲完自动发送', processing:'正在识别…'}[state];
+      paintSpeechState(state);
       if (!active) $('#draft').textContent = '';
     },
-    onInterim(text) { $('#draft').textContent = text; },
+    onInterim(text) {
+      if (typeof detectDialogLang === 'function' && text) {
+        setDialogLang(detectDialogLang(text, dialogLang));
+      }
+      $('#draft').textContent = text;
+    },
     onFinal(text) {
-      if (!document.hidden && !review && !tour && !$('dialog[open]')) say(text);
+      followUpListen = false;
+      if (typeof detectDialogLang === 'function' && text) {
+        setDialogLang(detectDialogLang(text, dialogLang));
+      }
+      if (!document.hidden && !review && !tour && !$('dialog[open]')) say(text, false, { fromVoice: true, lang: dialogLang });
     },
     onError(message) {
+      const wasFollowUp = followUpListen;
+      followUpListen = false;
       if (document.hidden || review || tour) return;
+      if (wasFollowUp && /没有听到|中断/.test(message)) return;
       post(`<div class="reply">${escapeHTML(message)}<div class="choices"><button data-type-in>${icon('MessageSquare')}改用打字</button></div></div>`);
       if (!speech.supported) show(keyboard);
     }
   });
+  const wake = typeof createWakeWordController === 'function' ? createWakeWordController({
+    isPaused() {
+      return document.hidden || !!review || !!tour || !!$('dialog[open]') || speech.state !== 'idle' || (typeof tts !== 'undefined' && tts.speaking);
+    },
+    onState(next) {
+      wakeState = next;
+      if (next === 'armed') voice.dataset.wake = 'armed';
+      else delete voice.dataset.wake;
+      updateOrbTitle();
+    },
+    onWake({ lang, wakeText, command }) {
+      if (document.hidden || review || tour || $('dialog[open]')) return;
+      show();
+      unlock();
+      if (typeof tts !== 'undefined') tts.stop();
+      if (typeof residentUI !== 'undefined') residentUI.sound('wake');
+      const nextLang = command && typeof detectDialogLang === 'function' ? detectDialogLang(command, lang) : lang;
+      setDialogLang(nextLang);
+      if (command) {
+        say(command, false, { fromVoice: true, lang: nextLang });
+        return;
+      }
+      post(escapeHTML(wakeText), 'bubble');
+      const greet = {
+        zh: '我在，请说。',
+        ja: 'はい、Miyaです。どうぞ。',
+        ko: '네, Miya예요. 말씀하세요.',
+        en: "I'm here. How can I help?",
+      }[lang] || "I'm here. How can I help?";
+      post(`<div class="reply">${escapeHTML(greet)}</div>`);
+      const beginListen = () => {
+        if (!document.hidden && !review && !tour && !$('dialog[open]') && speech.state === 'idle') {
+          followUpListen = true;
+          speech.start();
+        }
+      };
+      if (typeof tts !== 'undefined') tts.speak(greet, { lang, onDone: beginListen });
+      else beginListen();
+    },
+    onError(message) {
+      if (typeof residentUI !== 'undefined' && residentUI.prefs.wakeWord) residentUI.prefs.wakeWord = false;
+      if (typeof toast === 'function') toast(message);
+    },
+  }) : null;
   stream.onclick = e => { if (e.target.closest('[data-type-in]')) show(keyboard); };
   voice.onclick = () => {
     if (review || tour) return;
     show();
+    if (typeof tts !== 'undefined') tts.stop();
     if (speech.state === 'idle') unlock();
     speech.toggle();
   };
   $('#abortSpeech').onclick = () => speech.abort();
-  window.addEventListener('pagehide', () => speech.abort());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) speech.abort(); });
+  window.addEventListener('pagehide', () => {
+    speech.abort();
+    wake?.disable();
+    if (typeof tts !== 'undefined') tts.stop();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      speech.abort();
+      if (typeof tts !== 'undefined') tts.stop();
+    }
+  });
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.isComposing) return;
     if (history.open) history.close();
     else if ($('dialog[open]')) return;
     else if (speech.state !== 'idle') speech.abort();
+    else if (typeof tts !== 'undefined' && tts.speaking) tts.stop();
     else if (openPanel) {
       const saved = openPanel;
       show();
@@ -223,9 +381,34 @@ function createAssistant() {
   return {
     sync,
     dismiss,
+    setLang: setDialogLang,
+    get lang() { return dialogLang; },
+    abortSpeech() {
+      followUpListen = false;
+      speech.abort();
+    },
+    listen({ followUp = false } = {}) {
+      if (document.hidden || review || tour || openPanel || $('dialog[open]') || speech.state !== 'idle') return false;
+      followUpListen = !!followUp;
+      speech.start();
+      return true;
+    },
+    async setWakeWord(on) {
+      if (!wake) return false;
+      if (on) return wake.enable();
+      wake.disable();
+      return false;
+    },
+    resumeWake() {
+      wake?.resumeContext?.();
+    },
     announce(text, kind = 'answer') {
       const html = kind === 'answer' ? `<div class="reply">${escapeHTML(text)}</div>` : escapeHTML(text);
       return post(html, kind);
+    },
+    update(row, text) {
+      const target = row?.querySelector?.('.reply');
+      if (target) target.textContent = text;
     },
   };
 }

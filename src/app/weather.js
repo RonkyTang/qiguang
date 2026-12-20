@@ -111,7 +111,7 @@
     const data = await request(meteo, {
       ...coords(p.latitude, p.longitude),
       current: 'temperature_2m,weather_code,is_day,relative_humidity_2m,cloud_cover',
-      daily: 'sunrise,sunset',
+      daily: 'sunrise,sunset,temperature_2m_max,temperature_2m_min',
       forecast_days: 2,
       timezone: 'auto',
       timeformat: 'unixtime',
@@ -153,7 +153,9 @@
       ? solar.sunrise.findIndex((t) => Number.isFinite(t) && date(t) === date(now))
       : -1;
     const rise = solar?.sunrise?.[index],
-      set = solar?.sunset?.[index];
+      set = solar?.sunset?.[index],
+      tempMax = solar?.temperature_2m_max?.[index],
+      tempMin = solar?.temperature_2m_min?.[index];
     const events = rise > 0 && Number.isFinite(set) && set > rise && date(set) === date(now);
     const day = events ? now >= rise && now < set : !!c.is_day;
     const stale = Math.abs(now - c.time) > 2700;
@@ -176,6 +178,9 @@
       stale,
       phase: day ? '白天' : '夜晚',
       temp: Math.round(c.temperature_2m) + '°C',
+      tempMax: Number.isFinite(tempMax) ? Math.round(tempMax) + '°C' : '',
+      tempMin: Number.isFinite(tempMin) ? Math.round(tempMin) + '°C' : '',
+      humidity: Number.isFinite(c.relative_humidity_2m) ? Math.round(c.relative_humidity_2m) + '%' : '',
       code,
       sky: labels[code],
       time: clock(now),
@@ -198,7 +203,23 @@
   }
   function paint() {
     const s = skyAt(seconds()),
-      fresh = s && !s.stale;
+      fresh = Boolean(s && !s.stale);
+    window.qiguangWeather = {
+      available: fresh,
+      loading,
+      city: place?.name || '',
+      region: place?.region || '',
+      source: place ? sources[place.source] : '',
+      temp: fresh ? s.temp : '',
+      tempMin: fresh ? s.tempMin : '',
+      tempMax: fresh ? s.tempMax : '',
+      humidity: fresh ? s.humidity : '',
+      sky: fresh ? s.sky : '',
+      phase: s ? s.phase : '',
+      cityTime: s ? s.time : '',
+      sunrise: s?.events ? reading.clock(s.rise) : '',
+      sunset: s?.events ? reading.clock(s.set) : '',
+    };
     camera?.setOutside(s ? { light: s.light, cloud: s.cloud, precipitation: s.precipitation, time: s.time } : null);
     hub.dataset.tone = !fresh
       ? 'muted'

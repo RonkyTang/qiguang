@@ -17,11 +17,11 @@ usage() {
   ./start.sh [命令] [选项]
 
 命令:
-  start      构建并启动全部服务（默认：3D 住宅 + 本地 SenseVoice 中文语音）
+  start      构建并启动全部服务（默认：3D 住宅 + 本地语音识别 + 五语本地语音播报）
   stop       停止并清理容器与内部网络
   restart    重启全部服务
   status     查看容器运行与健康状态
-  logs       实时查看 web 与 asr 日志
+  logs       实时查看 web、asr 与 tts 日志
   help       显示此帮助信息
 
 选项:
@@ -112,7 +112,7 @@ case "$ACTION" in
     docker compose ps
     ;;
   logs)
-    docker compose logs -f web asr
+    docker compose logs -f web asr tts
     ;;
   restart)
     echo "正在重启栖光服务..."
@@ -122,10 +122,10 @@ case "$ACTION" in
     open_url
     ;;
   start)
-    if ! docker image inspect qiguang-home-asr:latest >/dev/null 2>&1; then
-      echo "首次构建将下载并校验 SenseVoice INT8 中文语音模型（约 229 MB），之后会由 Docker 缓存。"
+    if ! docker image inspect qiguang-home-asr:latest >/dev/null 2>&1 || ! docker image inspect qiguang-home-tts:latest >/dev/null 2>&1; then
+      echo "首次构建将下载并校验 SenseVoice 语音识别与 Kokoro/VITS 五语合成模型（合计约 430 MB），之后会由 Docker 缓存。"
     fi
-    echo "正在构建并启动栖光全功能服务（3D 住宅 + SenseVoice 本地语音）..."
+    echo "正在构建并启动栖光全功能服务（3D 住宅 + 本地语音识别 + 五语流式语音播报）..."
     if [[ -n "$MODEL_URL" ]]; then
       docker compose build --build-arg "SENSEVOICE_MODEL_URL=$MODEL_URL" asr
     fi
@@ -133,7 +133,7 @@ case "$ACTION" in
     echo ""
     echo "栖光全功能服务已就绪！"
     echo "访问地址：$URL"
-    echo "包含功能：3D 实景交互 · 灯光与窗帘 · 人物与灿灿日常 · SenseVoice INT8 本地中文语音"
+    echo "包含功能：3D 实景交互 · 灯光与窗帘 · 人物与灿灿日常 · 本地语音识别 · 五语流式语音播报（中/英/日/韩/法）"
     echo "停止服务：./start.sh stop"
     open_url
     ;;

@@ -4,12 +4,13 @@
 
 **An interactive, voice-controlled 3D smart-home simulator that feels alive**
 
-Combine a rotatable WebGL 2 apartment, 10 dimmable lighting circuits, 3 animated curtains, live outdoor weather & daylight, a local **SenseVoice INT8** Chinese voice assistant, an autonomous 3D resident, and a longhair cat companion (**Cancan**) in a single browser viewport.
+Combine a rotatable WebGL 2 apartment, 10 dimmable lighting circuits, 3 animated curtains, live outdoor weather & daylight, **DeepSeek / OpenAI-compatible LLM control**, local speech recognition, **fast 5-language streaming neural TTS (ZH / EN / JA / KO / FR)**, an autonomous 3D resident, and a longhair cat companion (**Cancan**) in a single browser viewport.
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-7c6cf0?style=flat-square)](../LICENSE)
 [![Docker](https://img.shields.io/badge/Docker-Full_Featured-2496ed?style=flat-square&logo=docker&logoColor=white)](#one-click-start-full-featured-docker)
 [![WebGL 2](https://img.shields.io/badge/Render-WebGL_2-967afa?style=flat-square)](#core-experience)
-[![ASR](https://img.shields.io/badge/Voice-SenseVoice_INT8_Local-58b89a?style=flat-square)](#voice-command-examples)
+[![ASR](https://img.shields.io/badge/ASR-SenseVoice_INT8-58b89a?style=flat-square)](#voice-commands--5-language-streaming-tts)
+[![TTS](https://img.shields.io/badge/TTS-5_Languages_VITS-e08a58?style=flat-square)](#voice-commands--5-language-streaming-tts)
 
 [简体中文](../README.md) · **English** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md)
 
@@ -25,7 +26,7 @@ Combine a rotatable WebGL 2 apartment, 10 dimmable lighting circuits, 3 animated
 
 ## One-Click Start (Full-Featured Docker)
 
-Qiguang uses **Docker as its sole launch method** so every feature works out of the box: full WebGL 2 3D rendering, animated lighting & curtains, autonomous resident & cat interactions, outdoor weather sync, and a warm, resident **SenseVoice INT8** local Mandarin speech recognition service (no cloud API, audio never uploaded or saved).
+Qiguang uses **Docker as its sole launch method** so every feature works out of the box: full WebGL 2 3D rendering, animated lighting & curtains, autonomous resident & cat interactions, outdoor weather sync, **DeepSeek / OpenAI-compatible LLM control (persisted in local SQLite)**, warm **SenseVoice INT8** speech recognition, and **fast local 5-language VITS neural TTS (Chinese, English, Japanese, Korean, French)** with streaming playback.
 
 ### Prerequisites
 
@@ -51,7 +52,7 @@ start.bat
 
 > On Windows, you can also double-click `start.bat` directly in File Explorer.
 
-The script checks your Docker environment, builds and starts both `web` (frontend gateway) and `asr` (SenseVoice INT8 container), waits until both pass health checks, and opens **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)** automatically.
+The script checks your Docker environment, builds and starts `web` (frontend gateway + SQLite store + SSE LLM proxy), `asr` (SenseVoice INT8), and `tts` (5-language VITS neural synthesis), waits until all three pass health checks, and opens **[http://127.0.0.1:8756/](http://127.0.0.1:8756/)** automatically.
 
 <details>
 <summary>Management commands & custom model mirror</summary>
@@ -65,13 +66,13 @@ The script checks your Docker environment, builds and starts both `web` (fronten
 | Restart services | `./start.sh restart` | `start.bat restart` |
 | Stop & clean up | `./start.sh stop` | `start.bat stop` |
 
-- **First build**: Downloads and SHA-256 verifies the pinned ~229 MB SenseVoice INT8 model from Hugging Face, then caches it in Docker layers so subsequent starts take seconds.
+- **First build**: Downloads and SHA-256 verifies the pinned multilingual SenseVoice ASR model and 5-language 22.05 kHz neural TTS models (ZH/EN/JA/KO/FR, ~580 MB total with automatic mirror fallback), then caches them in Docker layers so subsequent starts take seconds.
 - **Custom model mirror**:
   ```sh
   ./start.sh --mirror "https://your-mirror.example/model.int8.onnx"
   ```
   or set `SENSEVOICE_MODEL_URL="..."` (the file must match the pinned SHA-256 digest).
-- **Security & inference**: `asr` runs warm CPU inference on an internal Docker network (`internal: true`, no exposed host ports). Both containers run with read-only filesystems and dropped Linux capabilities. `web` binds strictly to `127.0.0.1:8756` (both `http://127.0.0.1:8756/` and `http://localhost:8756/` are accepted for microphone access).
+- **Security & inference**: `asr` and `tts` run pre-warmed CPU inference on an internal Docker network (`internal: true`, no exposed host ports). All three containers use read-only filesystems (SQLite config lives in the `qiguang-data` named volume). `web` binds strictly to `127.0.0.1:8756`.
 
 </details>
 
@@ -107,21 +108,25 @@ The script checks your Docker environment, builds and starts both `web` (fronten
 
 ---
 
-### 4. Natural-language model commands and settings
+### 4. Natural-Language LLM Control & SQLite Persistence
 
-- The top-right settings open a wide drawer with a dedicated model configuration page. Enter an OpenAI-compatible Chat Completions Base URL, API key, and model name, then test the connection.
-- Configuration is stored only in this browser. Local model endpoints are supported; the local service must allow browser CORS requests.
-- Final speech transcripts and typed commands share the same multilingual model interpretation path, including compound requests. Model output is restricted to known simulated-device actions and still passes through existing permissions and state handling. No device changes occur when configuration is missing or parsing/connection fails.
+- Open the right-side Settings drawer → **Model Config** to configure **DeepSeek** (e.g. `https://api.deepseek.com`, automatically sends `thinking: { type: "disabled" }` to disable thinking mode) or any **OpenAI-compatible Chat Completions API**, and test connectivity in one click.
+- Resident preferences, TTS playback settings, and LLM config are stored in the `web` container's SQLite database (`/app/data/qiguang.sqlite` on the `qiguang-data` persistent volume), surviving container restarts and image upgrades.
+- All LLM requests are proxied server-side over SSE (no browser CORS setup required; API keys are never returned to the browser). Model output is strictly bounded to known simulated-device actions and passes through existing permission and state guardrails.
 
-### 5. SQLite configuration persistence
+### 5. Assistant "小栖 / Miya", Wake Word & Fast 5-Language Streaming TTS
 
-- Resident preferences and model settings are stored in the web container’s SQLite database; browser `localStorage` is not the primary store.
-- Docker Compose keeps `/app/data/qiguang.sqlite` in the `qiguang-data` persistent volume, so settings survive restarts and image updates.
-- Model requests explicitly disable reasoning with `reasoning_effort: "none"`; the prompt also requires only restricted JSON without a chain of thought.
+- **Identity, hands-free wake word & continuous follow-ups**: The assistant is named **小栖** in Chinese and **Miya** in English and all non-Chinese languages. Offline **Wake Word** is enabled by default: say **`你好 小栖`** or **`嗨 小栖`** (Chinese), or **`Hi Miya`** (other languages) — either standalone to trigger listening, or in one breath with a command. When the assistant asks a clarifying question, the mic automatically stays open for continuous multi-turn dialogue.
+- **Natural 5-language streaming synthesis**: LLM replies stream over SSE, split incrementally on natural clause boundaries, prefetch in parallel, and play gaplessly via Web Audio with ~100–200 ms time-to-first-audio.
+- The local `tts` container bundles 22.05 kHz studio-quality neural voices and automatically routes **Chinese (Matcha-TTS + Vocos), English (Piper Amy), Japanese (Piper-Plus Miko + OpenJTalk pitch-accent prosody), Korean (Mimic3 KSS), and French (Piper Siwis)** purely on local CPU.
+- Polished voice UX: **instant barge-in** (click the orb or press `Esc`), **automatic music ducking** while speaking, **live orb audio visualization & standby wake ring**, plus Settings toggles for wake word, TTS, one-click 5-language preview, speed, and volume.
 
-## Voice Command Examples
+## Voice Commands & 5-Language Streaming TTS
 
-Click the glowing **orb** at the bottom right to speak a Mandarin command (auto-sends on pause), or click the keyboard button beside it to type commands, inspect logs, or arm fault simulation.
+- **LLM & SQLite settings**: Open the right-side Settings drawer → **Model Config** to connect **DeepSeek** (automatically sends `thinking: { type: "disabled" }` to disable thinking mode) or any **OpenAI-compatible Chat Completions API**. Settings and preferences persist in local SQLite, and requests are proxied server-side (no browser CORS setup, API keys never returned to the browser).
+- **Fast 5-language streaming neural TTS & wake word**: Say **`你好 小栖`** / **`嗨 小栖`** (Chinese) or **`Hi Miya`** (other languages) to wake the assistant hands-free, with automatic continuous listening during follow-up questions. Replies stream over SSE, split on natural clause boundaries, prefetch in parallel, and play gaplessly via Web Audio across **Chinese (Matcha-TTS + Vocos), English (Piper Amy), Japanese (Piper-Plus Miko), Korean (Mimic3 KSS), and French (Piper Siwis)**, with **instant barge-in**, **automatic music ducking**, **live orb visualization**, and **one-click 5-language preview**.
+
+Click the glowing **orb** at the bottom right to speak, or click the keyboard button beside it to type commands in Chinese, English, Japanese, Korean, or French.
 
 | Category | Example Mandarin Commands | Meaning |
 | --- | --- | --- |
@@ -151,15 +156,15 @@ qiguang/
 │   ├── scene/                 # WebGL 2 orbit renderer, optics/audio, curtains, floor plan
 │   ├── resident/              # Human sculpt/rig, mesh navigation, task queue, routines, tracking
 │   ├── cat/                   # Cancan mesh/renderer, distance-field gait, life AI, audio
-│   ├── speech/                # Speech controller & ASR adapters
+│   ├── speech/                # Speech controller, ASR adapters, wake-word listener (wake.js) & streaming TTS (tts.js)
 │   └── styles/                # Stylesheets
 ├── assets/                    # Compressed 3D mesh (model.gz), SVG icon sprite & textures
 ├── baker/                     # Offline C++17 geometry & lightmap baking toolchain
-├── server/                    # Loopback Web / ASR gateway (serve.cjs)
+├── server/                    # Loopback Web / SQLite / SSE LLM proxy / voice gateway
 ├── scripts/                   # Single-file HTML bundler (build.cjs)
 ├── dist/                      # Built single-file bundle (栖光-实景住宅.html)
-├── voice/                     # SenseVoice INT8 service, OpenCC conversion & ASR route
-├── tests/                     # 14 zero-dependency unit suites + browser/ E2E tests
+├── voice/                     # SenseVoice ASR (sensevoice/), 5-language VITS TTS (tts/), OpenCC & routes
+├── tests/                     # 16 zero-dependency unit suites + browser/ E2E tests
 └── docs/                      # Localized READMEs & public screenshots
 ```
 
@@ -168,7 +173,7 @@ qiguang/
 Requires Node.js 18+ (no `npm install` needed):
 
 ```sh
-npm test            # Run all 14 unit test suites (1,200+ deterministic engine checks & more)
+npm test            # Run all 16 unit test suites (1,200+ deterministic engine checks, LLM proxy & TTS)
 npm run build       # Rebuild dist/栖光-实景住宅.html
 ./start.sh          # Rebuild & start Docker to verify the full-featured stack
 ```

@@ -200,6 +200,9 @@ function createSpeechController({
   }
 
   return {
+    start() {
+      if (state === 'idle') start();
+    },
     toggle() {
       if (active) stop(active);
       else if (state === 'idle') start();

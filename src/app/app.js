@@ -1,4 +1,5 @@
 const modelCommand = createModelCommand();
+const tts = createTtsPlayer(() => residentUI.prefs);
 let lab = machine(),
   showPins = true,
   toastTimer,
@@ -10,17 +11,81 @@ function discardTasks(reason) {
   residentQueue.cancel(reason);
   camera?.resident.cancel();
 }
-residentUI.onChange = () => {
+let wakePendingGesture = false;
+function syncWakeWord(fromGesture = false) {
+  if (typeof assistant === 'undefined') return;
+  if (!residentUI.prefs.wakeWord) {
+    wakePendingGesture = false;
+    assistant.setWakeWord(false);
+    return;
+  }
+  if (fromGesture) {
+    wakePendingGesture = false;
+    assistant.setWakeWord(true);
+    return;
+  }
+  if (navigator.permissions?.query) {
+    navigator.permissions
+      .query({ name: 'microphone' })
+      .then((status) => {
+        if (!residentUI.prefs.wakeWord) return;
+        if (status.state === 'granted') assistant.setWakeWord(true);
+        else wakePendingGesture = true;
+      })
+      .catch(() => {
+        wakePendingGesture = true;
+      });
+  } else {
+    wakePendingGesture = true;
+  }
+}
+document.addEventListener(
+  'pointerdown',
+  () => {
+    if (residentUI.prefs.wakeWord) {
+      if (wakePendingGesture) syncWakeWord(true);
+      else if (typeof assistant !== 'undefined') assistant.resumeWake?.();
+    }
+  },
+  true,
+);
+document.addEventListener(
+  'keydown',
+  () => {
+    if (residentUI.prefs.wakeWord) {
+      if (wakePendingGesture) syncWakeWord(true);
+      else if (typeof assistant !== 'undefined') assistant.resumeWake?.();
+    }
+  },
+  true,
+);
+residentUI.onChange = (key) => {
   if (residentUI.prefs.mode === 'instant' && !tour && !review && residentQueue.jobs.length) residentQueue.flush();
+  if (key === 'tts' && !residentUI.prefs.tts) tts.stop();
+  if (key === 'ttsVolume' || key === 'tts') tts.syncVolume();
+  if (key === 'wakeWord') syncWakeWord(true);
+  else if (!key) syncWakeWord(false);
   camera?.resident.preferences();
   renderRoom();
+};
+residentUI.onPreviewVoice = (lang, speed) => {
+  unlock();
+  const samples = {
+    zh: '你好，我是小栖。很高兴为你控制家里的灯光和窗帘。',
+    en: 'Hi, I am Miya. I am happy to help with your home lights and curtains.',
+    ja: 'こんにちは、Miyaです。お部屋の照明やカーテンをお手伝いします。',
+    ko: '안녕하세요, Miya예요. 집 안의 조명과 커튼을 도와드릴게요.',
+    fr: 'Bonjour, je suis Miya. Je suis ravie de vous aider avec les lumières et les rideaux.',
+  };
+  const chosen = Object.hasOwn(samples, lang) ? lang : 'zh';
+  tts.speak(samples[chosen], { lang: chosen, speed, force: true, forceLang: true });
 };
 const modal = $('#modal'),
   labels = {
     resolved: ['已补充目标', 'Check', 'good'],
     expired: ['追问已结束', 'CircleStop', 'warn'],
-    queued: ['已排队','History','purple'],
-    running: ['正在执行','CirclePlay','purple'],
+    queued: ['已排队', 'History', 'purple'],
+    running: ['正在执行', 'CirclePlay', 'purple'],
     done: ['已执行', 'CircleCheck', 'good'],
     same: ['无需操作', 'Check', 'good'],
     ask: ['等待补充', 'MessageSquare', 'purple'],
@@ -30,10 +95,80 @@ const modal = $('#modal'),
     failed: ['执行失败', 'CircleX', 'bad'],
     invalid: ['未执行', 'Info', 'warn'],
     role: ['身份切换', 'UserRound', 'purple'],
+  },
+  labelsI18n = {
+    en: {
+      resolved: 'Clarified',
+      expired: 'Ended',
+      queued: 'Queued',
+      running: 'Running',
+      done: 'Done',
+      same: 'No change',
+      ask: 'Waiting for reply',
+      query: 'Status check',
+      cancelled: 'Cancelled',
+      denied: 'Not allowed',
+      failed: 'Failed',
+      invalid: 'Not executed',
+      role: 'Role switched',
+      detail: 'Details',
+    },
+    ja: {
+      resolved: '補足済み',
+      expired: '確認終了',
+      queued: '待機中',
+      running: '実行中',
+      done: '実行済み',
+      same: '変更なし',
+      ask: '確認待ち',
+      query: '状態確認',
+      cancelled: 'キャンセル',
+      denied: '権限なし',
+      failed: '実行失敗',
+      invalid: '未実行',
+      role: '権限切替',
+      detail: '判定詳細',
+    },
+    ko: {
+      resolved: '대상 지정됨',
+      expired: '확인 종료',
+      queued: '대기 중',
+      running: '실행 중',
+      done: '실행 완료',
+      same: '변경 없음',
+      ask: '추가 입력 대기',
+      query: '상태 조회',
+      cancelled: '취소됨',
+      denied: '권한 없음',
+      failed: '실행 실패',
+      invalid: '미실행',
+      role: '역할 전환',
+      detail: '판정 과정',
+    },
+    fr: {
+      resolved: 'Précisé',
+      expired: 'Terminé',
+      queued: 'En file',
+      running: 'En cours',
+      done: 'Effectué',
+      same: 'Aucun changement',
+      ask: 'En attente',
+      query: 'État consulté',
+      cancelled: 'Annulé',
+      denied: 'Accès refusé',
+      failed: 'Échec',
+      invalid: 'Non exécuté',
+      role: 'Rôle changé',
+      detail: 'Détails',
+    },
   };
 function result(e, detail = true) {
-  let [text, ic, color] = labels[e.code];
-  return `<div class="result ${color}">${icon(ic)}${text}${detail ? `<button class="more" data-step="${e.id}">判定过程${icon('ChevronRight')}</button>` : ''}</div>`;
+  const [zhText, ic, color] = labels[e.code];
+  const lang = e.lang || 'zh';
+  const pack = labelsI18n[lang];
+  const text = pack?.[e.code] || zhText;
+  const detailText = pack?.detail || '判定过程';
+  return `<div class="result ${color}">${icon(ic)}${text}${detail ? `<button class="more" data-step="${e.id}">${detailText}${icon('ChevronRight')}</button>` : ''}</div>`;
 }
 function steps(e) {
   return `<div class="steps">${e.steps.map(([a, b]) => `<div class="step">${escapeHTML(a)}<span>${escapeHTML(b)}</span></div>`).join('')}</div>`;
@@ -180,9 +315,62 @@ function submitCommand(text) {
   return e;
 }
 const globalLights = [$('#allLightsOn'), $('#allLightsOff')];
-function directSwitch(command) {
+function localizedEventReply(e, lang) {
+  if (!e || lang === 'zh') return '';
+  const code = e.code;
+  const table = {
+    en: {
+      ask: lab.s.ask?.device === 'curtain' ? 'Which curtain would you like to adjust?' : 'Which room would you like to control?',
+      done: 'Done.',
+      queued: 'Got it, on the way.',
+      running: 'Working on it.',
+      same: 'It is already set that way.',
+      cancelled: 'Cancelled.',
+      denied: 'Guest mode cannot control this device.',
+      failed: 'Action failed. Please try again.',
+    },
+    ja: {
+      ask: lab.s.ask?.device === 'curtain' ? 'どの部屋のカーテンを操作しますか？' : 'どの部屋の照明を操作しますか？',
+      done: '完了しました。',
+      queued: 'かしこまりました。',
+      running: '操作しています。',
+      same: 'すでにその状態です。',
+      cancelled: 'キャンセルしました。',
+      denied: 'ゲスト権限では操作できません。',
+      failed: '操作に失敗しました。もう一度お試しください。',
+    },
+    ko: {
+      ask: lab.s.ask?.device === 'curtain' ? '어느 방 커튼을 조작할까요?' : '어느 방 조명을 조작할까요?',
+      done: '완료했어요.',
+      queued: '알겠어요, 곧 처리할게요.',
+      running: '처리 중이에요.',
+      same: '이미 그 상태예요.',
+      cancelled: '취소했어요.',
+      denied: '게스트 권한으로는 제어할 수 없어요.',
+      failed: '실행에 실패했어요. 다시 시도해 주세요.',
+    },
+    fr: {
+      ask: lab.s.ask?.device === 'curtain' ? 'Quel rideau voulez-vous régler ?' : 'Quelle pièce voulez-vous contrôler ?',
+      done: 'C’est fait.',
+      queued: 'D’accord, je m’en occupe.',
+      running: 'En cours.',
+      same: 'C’est déjà dans cet état.',
+      cancelled: 'Annulé.',
+      denied: 'Le mode invité ne peut pas contrôler cet appareil.',
+      failed: 'Échec de l’opération. Veuillez réessayer.',
+    },
+  };
+  return table[lang]?.[code] || '';
+}
+function directSwitch(command, { displayText = '', lang = 'zh' } = {}) {
   if (review || tour) return;
-  submitCommand(command);
+  const e = submitCommand(command);
+  if (e && lang && lang !== 'zh') {
+    e.lang = lang;
+    if (displayText) e.displayText = displayText;
+    const loc = localizedEventReply(e, lang);
+    if (loc) e.displayMsg = loc;
+  }
   render();
 }
 for (const button of globalLights) button.onclick = () => directSwitch(button.getAttribute('aria-label'));
@@ -307,7 +495,29 @@ function render() {
   updateTour();
 }
 let saySeq = 0;
-async function say(t, auto = false) {
+let activeController = null;
+const chatHistory = [];
+function recordTurn(userText, replyText) {
+  if (userText) chatHistory.push({ role: 'user', content: userText });
+  if (replyText) chatHistory.push({ role: 'assistant', content: replyText });
+  while (chatHistory.length > 8) chatHistory.shift();
+}
+function scheduleFollowUpListen(seq) {
+  const start = () => {
+    if (seq !== saySeq || document.hidden || review || tour || $('dialog[open]')) return;
+    assistant.listen({ followUp: true });
+  };
+  if (tts && typeof tts.whenIdle === 'function') tts.whenIdle(start);
+  else start();
+}
+const thinkingLabels = {
+  zh: '小栖正在理解…',
+  en: 'Miya is thinking…',
+  ja: 'Miya が考えています…',
+  ko: 'Miya가 생각하고 있어요…',
+  fr: 'Miya réfléchit…',
+};
+async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) {
   t = t.trim();
   if (!t) return;
   if (!auto && tour) {
@@ -316,47 +526,210 @@ async function say(t, auto = false) {
   }
   if (review) exitReview();
   if (/音响|音乐|音箱/.test(t)) unlock();
-  if (!auto) assistant.dismiss();
+  if (!auto) {
+    assistant.dismiss();
+    tts.stop();
+    activeController?.abort();
+    unlock();
+  }
   if (auto) {
     submitCommand(t);
     render();
     return;
   }
+  if (typeof matchWakeWord === 'function') {
+    const wakeHit = matchWakeWord(t);
+    if (wakeHit) {
+      residentUI.sound('wake');
+      const wakeLang = wakeHit.command && typeof detectDialogLang === 'function'
+        ? detectDialogLang(wakeHit.command, wakeHit.lang)
+        : wakeHit.lang;
+      assistant.setLang?.(wakeLang);
+      if (!wakeHit.command) {
+        const seq = ++saySeq;
+        assistant.announce(wakeHit.wakeText, 'bubble');
+        const greet = {
+          zh: '我在呢，我是小栖，请问有什么可以帮您？',
+          ja: 'はい、Miyaです。何かお手伝いしましょうか？',
+          ko: '네, Miya예요. 무엇을 도와드릴까요?',
+          en: "Hi! I'm Miya. How can I help?",
+        }[wakeHit.lang] || "Hi! I'm Miya. How can I help?";
+        assistant.announce(greet);
+        if (fromVoice) {
+          tts.speak(greet, {
+            lang: wakeHit.lang,
+            onDone: () => {
+              if (seq === saySeq) assistant.listen({ followUp: true });
+            },
+          });
+        } else {
+          tts.speak(greet, { lang: wakeHit.lang });
+        }
+        return;
+      }
+      t = wakeHit.command;
+      hintLang = wakeLang;
+    }
+  }
+  const activeLang = typeof detectDialogLang === 'function'
+    ? detectDialogLang(t, hintLang || assistant.lang || 'zh')
+    : hintLang || 'zh';
+  assistant.setLang?.(activeLang);
   const seq = ++saySeq;
+  const controller = (activeController = new AbortController());
   await modelCommand.ready();
   if (seq !== saySeq) return;
   if (!modelCommand.validConfig(modelCommand.settings())) {
-    assistant.announce('请先打开右上角设置，在“大模型配置”中填写并保存模型连接信息。');
+    const msg = '请先打开右上角设置，在“大模型配置”中填写并保存模型连接信息。';
+    assistant.announce(msg);
+    tts.speak(msg);
     return;
   }
-  const pending = assistant.announce('小栖正在理解…');
+  const pending = assistant.announce(thinkingLabels[activeLang] || thinkingLabels.zh);
+  let streamedText = '';
+  let spokeReply = false;
   try {
     const current = camera?.curtains;
     if (current) lab.s.curtains = current;
+    const catInfo = camera?.cat;
+    const resInfo = camera?.resident?.info;
+    const nowDate = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const wx = window.qiguangWeather;
+    const wxTemp = wx?.temp || $('#wxTemp')?.textContent?.trim() || '';
+    const wxAvailable = Boolean(wx ? wx.available : wxTemp);
     const context = {
+      time: {
+        date: `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}`,
+        time: `${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}`,
+        weekday: weekdays[nowDate.getDay()],
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      },
       devices: Object.fromEntries(Names.map((n, i) => [n, valueText(i, lab.s.dev[i])])),
       curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
       role: lab.s.role ? 'guest' : 'owner',
       pendingQuestion: lab.s.ask,
+      resident: {
+        room: resInfo?.room || $('#residentRoom')?.textContent?.trim() || '',
+        status: $('#residentStatus')?.textContent?.trim() || '',
+      },
+      cat: {
+        name: '灿灿',
+        room: catInfo?.room || '',
+        perch: catInfo?.perch || '',
+        behavior: catInfo?.behavior || '',
+        sleeping: catInfo?.behavior === 'sleep',
+        status: $('#catStatus')?.textContent?.trim() || '',
+      },
+      weather: wxAvailable
+        ? {
+            available: true,
+            city: wx?.city || $('#wxCity')?.textContent?.trim() || '',
+            source: wx?.source || '',
+            temp: wxTemp,
+            tempRange: wx?.tempMin && wx?.tempMax ? `${wx.tempMin}～${wx.tempMax}` : '',
+            sky: wx?.sky || $('#wxSky')?.textContent?.trim() || '',
+            humidity: wx?.humidity || '',
+            phase: wx?.phase || $('#wxPhase')?.textContent?.trim() || '',
+            cityTime: wx?.cityTime || '',
+            sunrise: wx?.sunrise || '',
+            sunset: wx?.sunset || '',
+          }
+        : {
+            available: false,
+            city: wx?.city || '',
+            note: '当前尚未获取到实时室外天气数据，请如实告知用户可点击页面顶部天气栏选择城市或刷新，切勿猜测或编造天气。',
+          },
     };
-    const result = await modelCommand.resolve(t, context);
-    pending?.remove();
-    if (seq !== saySeq || review || tour) return;
-    if (!result.actions.length) {
-      assistant.announce(result.reply || '我还不确定要操作什么，请换种说法。');
+    const result = await modelCommand.resolveStream(t, context, {
+      signal: controller.signal,
+      history: chatHistory,
+      lang: activeLang,
+      onReplyDelta(delta, complete) {
+        if (seq !== saySeq || review || tour) return;
+        if (delta) {
+          streamedText += delta;
+          assistant.update(pending, streamedText);
+          tts.push(delta, { lang: activeLang });
+          spokeReply = true;
+        }
+        if (complete) tts.flush({ lang: activeLang });
+      },
+    });
+    if (seq !== saySeq || review || tour) {
+      pending?.remove();
       return;
     }
-    if (result.reply) assistant.announce(result.reply);
+    if (!result.actions.length) {
+      const replyText = result.reply || (activeLang === 'zh' ? '我还不确定要操作什么，请换种说法。' : "I'm not sure what to do. Could you say that another way?");
+      assistant.update(pending, replyText);
+      recordTurn(t, replyText);
+      if (!spokeReply) tts.speak(replyText, { lang: activeLang });
+      else tts.flush({ lang: activeLang });
+      // Continue listening seamlessly when assistant asks a follow-up question in voice dialogue.
+      if (fromVoice && (lab.s.ask || /[？?]\s*$/.test(replyText))) scheduleFollowUpListen(seq);
+      return;
+    }
+    if (!streamedText) {
+      if (result.reply) {
+        assistant.update(pending, result.reply);
+        tts.speak(result.reply, { lang: activeLang });
+        spokeReply = true;
+      } else {
+        pending?.remove();
+      }
+    } else {
+      tts.flush({ lang: activeLang });
+    }
+    let lastEvent = null;
     for (const action of result.actions) {
+      if (action.kind === 'cat') {
+        if (camera?.cat?.playing && ['pet', 'paw', 'toy'].includes(action.op)) {
+          $(`#catBar [data-play="${action.op}"]`)?.click();
+        } else {
+          camera?.resident?.activity('play');
+        }
+        continue;
+      }
+      // Ignore stray cancel actions when there is no pending question or queued resident job
+      // (e.g. user said "Nothing" after a greeting), so we don't emit a Chinese engine error bubble.
+      if (action.kind === 'cancel' && !lab.s.ask && !residentQueue.jobs.length) {
+        continue;
+      }
       const liveCurtains = camera?.curtains;
       if (liveCurtains) lab.s.curtains = liveCurtains;
-      lab.submitAction(t, action, actorMode() ? residentQueue : null, residentUI.prefs.magic);
+      lastEvent = lab.submitAction(t, action, actorMode() ? residentQueue : null, residentUI.prefs.magic);
+      if (lastEvent) {
+        lastEvent.lang = activeLang;
+        if (result.reply) lastEvent.displayMsg = result.reply;
+        else if (activeLang !== 'zh') {
+          const loc = localizedEventReply(lastEvent, activeLang);
+          if (loc) lastEvent.displayMsg = loc;
+        }
+      }
       if (actorMode()) camera.resident.sync();
       render();
     }
+    if (lastEvent?.code === 'ask') pending?.remove();
+    recordTurn(t, result.reply || lastEvent?.displayMsg || lastEvent?.msg || '');
+    if (!spokeReply && (lastEvent?.displayMsg || lastEvent?.msg)) {
+      tts.speak(lastEvent.displayMsg || lastEvent.msg, { lang: activeLang });
+    }
+    // Keep continuous voice dialogue open whenever waiting for clarification (ask).
+    if (fromVoice && (lab.s.ask || lastEvent?.code === 'ask')) {
+      scheduleFollowUpListen(seq);
+    }
   } catch (error) {
-    pending?.remove();
-    if (seq === saySeq) assistant.announce(error.message || '模型解析失败，设备状态未改变。');
+    if (error?.name === 'AbortError') {
+      pending?.remove();
+      return;
+    }
+    const msg = error.message || '模型解析失败，设备状态未改变。';
+    assistant.update(pending, msg);
+    if (seq === saySeq && !spokeReply) tts.speak(msg);
+  } finally {
+    if (activeController === controller) activeController = null;
   }
 }
 $('#form').onsubmit = (e) => {
@@ -394,6 +767,7 @@ function exitReview() {
 function viewReview(e) {
   if (tour) return toast('请先退出演示再回看。');
   assistant.dismiss();
+  tts.stop();
   discardTasks('进入只读回看，已取消未完成操作。');
   review = e;
   render();
@@ -506,6 +880,8 @@ $('#reset').onclick = () => {
   $('#back').onclick = () => modal.close();
   $('#clear').onclick = () => {
     assistant.dismiss();
+    tts.stop();
+    chatHistory.length = 0;
     discardTasks('已重置。');
     lab = machine();
     residentQueue = createResidentQueue(lab, () => { if(!tour && !review) render(); });
@@ -551,9 +927,16 @@ document.addEventListener('click', (e) => {
     $('#historyDialog').close();
     if (modal.open) modal.close();
     if (direct) {
+      saySeq++;
+      assistant.abortSpeech();
+      tts.stop();
       if (review) exitReview();
       if (/音响|音乐|音箱/.test(d.say)) unlock();
-      directSwitch(d.say);
+      const uiLang = b.closest('#stream') ? (assistant.lang || 'zh') : 'zh';
+      directSwitch(d.say, {
+        displayText: uiLang !== 'zh' ? b.textContent.trim() : '',
+        lang: uiLang,
+      });
     } else {
       say(d.say);
     }
@@ -650,4 +1033,5 @@ $('#demo').onclick = () => {
   advance();
 };
 const assistant = createAssistant();
+syncWakeWord(false);
 render();

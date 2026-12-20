@@ -26,7 +26,7 @@
   <form id="form" hidden><div class="entry"><input autocomplete="off" maxlength="100" id="input" placeholder="告诉小栖你想做什么…" enterkeyhint="send" aria-label="输入指令"><button id="send" type="submit" aria-label="发送指令"><i data-ico="ArrowUp"></i></button></div><div class="tools"><button type="button" data-tab="log" aria-haspopup="dialog"><i data-ico="History"></i>执行记录<span id="count"></span></button><button type="button" id="fault"><i data-ico="FlaskConical"></i><span>模拟失败</span><b class="switch"></b></button><button type="button" id="examples"><i data-ico="Lightbulb"></i>指令示例</button></div></form>
   <div id="voiceControls">
     <button id="keyboardToggle" aria-controls="form" aria-expanded="false" aria-label="键盘输入与执行记录" title="键盘输入与执行记录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path stroke-width="2" d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12.3h.01M10 12.3h.01M14 12.3h.01M18 12.3h.01M8.5 15.5h7"/></svg></button>
-    <button id="voiceToggle" data-state="idle" aria-pressed="false" aria-label="小栖，点击说话" title="点击说话 · 说完自动发送"><canvas width="280" height="280" id="orb" aria-hidden="true"></canvas></button>
+    <button id="voiceToggle" data-state="idle" aria-pressed="false" aria-label="小栖 / Miya，点击说话" title="点击说话"><canvas width="280" height="280" id="orb" aria-hidden="true"></canvas></button>
   </div>
 </div>
 <dialog id="historyDialog" aria-labelledby="historyTitle"><div class="dtop"><h2 id="historyTitle">执行记录</h2><button class="iconbtn" id="closeHistory" aria-label="关闭执行记录"><i data-ico="X"></i></button></div><div id="history" class="scroll"></div></dialog>
