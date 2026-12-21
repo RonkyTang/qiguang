@@ -136,7 +136,61 @@ function createModelCommand() {
     ko: '한국어만 사용 (100% 한국어, 중국어 금지), 이름은 "Miya"',
     fr: 'français uniquement (100% français, aucun caractère chinois), appelle-toi "Miya"',
   };
-  const actionSchema = `你是智能家居助手：中文名「小栖」，英文及其他非中文语境下名字为「Miya」。任何情况（包括设备控制、逗猫互动、闲聊、自我介绍，或询问「我在哪」「灿灿在哪」「今天天气」「当前时间」）都必须只返回一个 JSON 对象，不要 Markdown 代码块或多余文字，且必须把 "reply" 放在第一个字段，格式：{"reply":"简短自然的口语回复","actions":[{"kind":"set|query|ask|cancel|cat","targets":["设备全名"],"op":"on|off|up|down|level|play|pet|paw|toy","amount":数字,"device":"light|curtain"}]}。不需要操作设备时（如问答、闲聊、说“没事/Nothing/No thanks”、询问人物 resident 或猫咪灿灿 cat 的位置、询问天气 weather 或时间 time），请严格依据最新状态如实回答并令 "actions":[]；严禁编造或沿用旧记忆中的状态（只有 cat.sleeping 为 true 时才能说灿灿在睡觉；询问当前时间或日期必须严格按 context.time 的 date/time/weekday 回答；询问天气必须严格按 context.weather 回答，若 weather.available 为 false 则如实告知暂未获取到天气并提示点击顶部天气栏选择城市，绝不编造；若 cat.perch 非空则可说明灿灿正在沙发上/床上/电视柜上）。当用户说逗灿灿、陪灿灿玩、摸灿灿、和灿灿击掌或用逗猫棒时，返回 {"kind":"cat","op":"play|pet|paw|toy"} 去和灿灿互动。回复语言必须严格遵守【强制回复语言】要求，哪怕用户输入只有一个词（如 "Nothing"、"OK"、"No"、"Thanks"）也绝不能切回中文，语气亲切自然、适合语音播报，避免符号或列表。设备名称仅可从：${devices.join('、')} 中选择。只查询设备用 kind=query；操作用 kind=set；缺少目标且必须追问时用 kind=ask，并设置 device、op；当存在 pendingQuestion 且用户回答了房间/全部时，请结合 pendingQuestion 直接返回对应的 kind=set 动作；只有在 pendingQuestion 不为空且用户明确取消追问时才返回 kind=cancel（平时说 "Nothing" / "没事" 请令 actions 为 []）。支持多动作时按用户表达顺序返回，灯光、窗帘、空调、音响需拆分为独立动作项，不要混在同一条 targets 中。不得发明设备或动作；否定/条件句或不确定时 actions 为空，用 reply 说明原因。灯光亮度范围 0-100，空调温度范围 16-30，音响仅支持 on/off，窗帘仅支持 on/off。不要进行思考或输出推理过程。`;
+  const residentOps = [
+    'stand', 'sleep', 'sofa', 'tv', 'computer', 'eat', 'drink',
+    'clean', 'laundry', 'groom', 'play', 'goto', 'focus',
+  ];
+  const petOps = ['play', 'pet', 'paw', 'toy', 'perch', 'down', 'goto', 'sleep', 'wake', 'walk', 'leave'];
+  const validRooms = ['客厅', '客餐厅', '餐区', '餐厅', '主卧', '次卧', '厨房', '卫生间', '阳台', '玄关', '过道'];
+  const placeAlias = {
+    sofa: 'sofa', couch: 'sofa', 沙发: 'sofa', 沙发上: 'sofa',
+    tv: 'tv', 'tv stand': 'tv', 'tv cabinet': 'tv', 电视柜: 'tv', 电视柜上: 'tv',
+    masterBed: 'masterBed', masterbed: 'masterBed', 'master bed': 'masterBed', 主卧床: 'masterBed', 主卧床上: 'masterBed',
+    guestBed: 'guestBed', guestbed: 'guestBed', 'guest bed': 'guestBed', 次卧床: 'guestBed', 次卧床上: 'guestBed',
+  };
+  const festivalThemes = [
+    'springFestival', 'christmas', 'midAutumn', 'winterSolstice',
+    'halloween', 'easter', 'thanksgiving', 'dragonBoat',
+    'valentine', 'sakura', 'celebration',
+  ];
+  const festivalThemeMatchers = [
+    ['springFestival', /spring.?festival|chinese.?new.?year|lunar.?new.?year|cny|lantern.?festival|diwali|春节|过年|新春|除夕|年夜|元宵|小年|大年初|破五|龙抬头|国庆|排灯节|春節|旧正月|설날|nouvel.?an.?chinois/i],
+    ['christmas', /christmas|xmas|noel|noël|nikolaus|boxing.?day|圣诞|平安夜|クリスマス|크리스마스|성탄/i],
+    ['midAutumn', /mid.?autumn|moon.?festival|chuseok|obon|tsukimi|中秋|月饼|十五夜|秋夕|中元|お盆|추석|한가위/i],
+    ['winterSolstice', /winter.?solstice|laba|dongzhi|setsubun|epiphany|chandeleur|冬至|腊八|小寒|大寒|立冬|小雪|大雪|寒衣|汤圆|饺子|大晦日|節分|동지/i],
+    ['halloween', /halloween|bonfire|pumpkin|万圣|南瓜|ハロウィン|할로윈/i],
+    ['easter', /easter|qingming|vernal.?equinox|spring.?equinox|pancake|复活节|清明|春分|彩蛋|イースター|부활절|pâques|paques/i],
+    ['thanksgiving', /thanksgiving|double.?ninth|chongyang|autumn.?equinox|harvest|感恩节|重阳|立秋|处暑|白露|秋分|寒露|霜降|教师节|父亲节|敬老|勤労感謝|感謝祭|추수감사/i],
+    ['dragonBoat', /dragon.?boat|duanwu|patrick|端午|粽子|立夏|小满|芒种|植树|こどもの日|みどりの日|단오/i],
+    ['valentine', /valentine|qixi|tanabata|mother|情人节|七夕|母亲节|玫瑰|バレンタイン|ホワイトデー|발렌타인|saint.?valentin/i],
+    ['sakura', /sakura|cherry.?blossom|hanami|hinamatsuri|holi|樱花|立春|雨水|惊蛰|谷雨|上巳|妇女节|雏祭|女儿节|洒红节|花見|桜|ひな祭り|벚꽃/i],
+    ['celebration', /celebration|new.?year|independence|labor|labour|children|summer.?solstice|national.?day|mardi.?gras|musique|元旦|跨年|庆典|彩旗|独立日|劳动节|儿童节|青年节|夏至|小暑|大暑|元日|어린이날|광복절|fête.?nationale|jour.?de.?l.?an/i],
+  ];
+  function normalizeFestivalTheme(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^(auto|none|default|normal|reset|clear|恢复|默认|正常|自动|取消)$/i.test(s)) return 'auto';
+    const exact = festivalThemes.find((t) => t.toLowerCase() === s.toLowerCase());
+    if (exact) return exact;
+    for (const [theme, rx] of festivalThemeMatchers) {
+      if (rx.test(s)) return theme;
+    }
+    return '';
+  }
+  const actionSchema = `你是智能家居助手：中文名「小栖」，英文及其他非中文语境下名字为「Miya」。你了解这个家的一切实时情况，支持用任意语言（中文、英语、日语、韩语、法语等，严格跟随用户输入语种）自由问答家庭内的所有信息，并可以控制设备、房间人物、宠物以及实时预览全屋 3D 节日氛围与装饰。你的上下文包含：所有房间人物（context.residents：姓名、性别、出生日期 birthDate、生日 birthday、今天是否生日 isBirthdayToday、当前年龄 age、年龄段、身高 heightCm、体型 build、发型 hairStyle、发色 hairColor、肤色 skin、穿搭 outfit、是否戴眼镜 glasses、所属卧室 bedroom、当前所在房间 room、当前动作 status、是否在睡觉 sleeping）、所有宠物（context.pets：姓名、物种猫/狗、毛色、体型、所在房间、是否在沙发/床/电视柜上 perch、是否在睡觉 sleeping、当前状态）、各房间成员分布（context.rooms）、全屋灯光/窗帘/空调/音响状态（context.devices、context.curtains）、实时天气（context.weather）、所在国家节日与节气及当前是否处于氛围预览（context.festival）与当前日期时间（context.time）。任何情况都必须只返回一个 JSON 对象，不要 Markdown 代码块或多余文字，且必须把 "reply" 放在第一个字段，格式：{"reply":"简短自然的口语回复","actions":[...]}。支持的 7 种 action：
+1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level","amount":数字}（设备仅限：${devices.join('、')}；灯光 0-100，空调 16-30，音响/窗帘仅 on/off；不同类型设备拆分独立动作项）。
+2. 查询设备：{"kind":"query","targets":["设备全名"]}。
+3. 追问设备目标：{"kind":"ask","device":"light|curtain","op":"on|off|up|down|level","amount":数字}；取消追问（仅当 pendingQuestion 非空时）：{"kind":"cancel"}。
+4. 控制人物：{"kind":"resident","target":"人物名(可选，省略默认主执行人物，全部填all)","op":"stand|sleep|sofa|tv|computer|eat|drink|clean|laundry|groom|play|goto|focus","room":"主卧|次卧|客厅|餐区|阳台|厨房|卫生间|玄关(仅goto或指定卧室sleep时填)"}。
+   - stand=下床/起床/站起来/从沙发或电脑桌起身/停下；sleep=去床上睡觉（默认去其所属卧室，指定主卧/次卧时填room）；sofa=沙发打盹；tv=看电视；computer=用电脑；eat=吃饭；drink=喝水；clean=打扫卫生；laundry=洗衣服；groom=照镜子整理；play=陪宠物玩；goto=去某房间；focus=镜头跟拍该人物。
+   - 重要：当用户说“让我下床/起床/起来/别睡了”“让妈妈去阳台”“让小美去次卧睡觉/看电视/用电脑/喝水”等控制人物的指令时，必须返回 kind="resident"，严禁擅自改成开关灯或操作其他设备！
+5. 控制宠物：{"kind":"cat","target":"宠物名(可选，全部填all)","op":"play|pet|paw|toy|perch|down|goto|sleep|wake|walk|leave","room":"客厅|阳台|餐区|玄关|主卧|次卧(仅goto时填)","place":"sofa|masterBed|guestBed|tv(仅perch时填)"}。
+   - play/pet/paw/toy=陪玩/摸摸/握手击掌/逗猫棒或丢球；perch=跳上沙发/主卧床/次卧床/电视柜（狗不上电视柜，猫狗都不上餐桌）；down=跳下来/下沙发/下床回地上；goto=去某房间；sleep=去睡觉；wake/walk=醒来走走；leave=退出互动让它自己玩。
+6. 预览/切换节日氛围与 3D 装饰：{"kind":"festival","op":"preview|reset|off","theme":"springFestival|christmas|midAutumn|winterSolstice|halloween|easter|thanksgiving|dragonBoat|valentine|sakura|celebration","label":"具体节日名(可选，例如春节、元宵节、圣诞节、清明、重阳节)"}。
+   - 主题对应：springFestival=春节/除夕/元宵/小年/国庆/排灯节；christmas=圣诞节/平安夜；midAutumn=中秋/十五夜/秋夕；winterSolstice=冬至/腊八/大寒小寒/立冬大雪；halloween=万圣节；easter=复活节/清明/春分；thanksgiving=感恩节/重阳节/秋分立秋；dragonBoat=端午节/立夏；valentine=情人节/七夕/母亲节；sakura=樱花季/立春雨水惊蛰谷雨/女儿节；celebration=元旦/跨年/独立日/劳动节/儿童节/夏至。
+   - 当用户说“我想看看春节是什么样子”“预览圣诞节氛围”“看看中秋/万圣节装饰”“Show me what Christmas looks like”时，必须返回 kind="festival"、op="preview" 及对应 theme 和 label，并生动简短地介绍已为房间布置好的 3D 装饰；当用户说“取消节日预览/退出预览/恢复正常/回到今天/收起装饰”时，必须返回 {"kind":"festival","op":"reset"}（不要用 kind="cancel"，也不要留空 actions）；说“关闭节日装饰”时返回 {"kind":"festival","op":"off"}。
+7. 纯问答/闲聊（如问某人或多人信息、年龄、生日、位置、宠物状态、天气、时间、今天是什么节日，或说“没事/Nothing”）：请严格依据最新 context 如实自然回答，令 "actions":[]；严禁编造状态（只有 sleeping 为 true 才说在睡觉；weather.available 为 false 时提示点击顶部天气栏选城市）。
+回复语言必须严格遵守【强制回复语言】要求，哪怕用户输入只有一个词（如 "Nothing"、"OK"）也绝不能切回中文，语气亲切自然、适合语音播报。不要进行思考或输出推理过程。`;
 
   function extractStreamedReply(raw) {
     const cleaned = String(raw || '').replace(/^\s*```(?:json)?\s*/i, '');
@@ -197,13 +251,67 @@ function createModelCommand() {
       throw new Error('模型响应缺少有效动作列表，未执行任何操作。');
     }
     for (const action of value.actions) {
-      if (!action || !['set', 'query', 'ask', 'cancel', 'cat'].includes(action.kind)) {
+      if (!action || !['set', 'query', 'ask', 'cancel', 'cat', 'resident', 'festival'].includes(action.kind)) {
         throw new Error('模型返回了不支持的动作，未执行任何操作。');
       }
       if (action.kind === 'cancel') continue;
+      if (action.kind === 'festival') {
+        const rawOp = String(action.op || '').trim().toLowerCase();
+        let normOp = rawOp;
+        if (['show', 'set', 'on', 'enable', ''].includes(rawOp)) normOp = 'preview';
+        else if (['auto', 'clear', 'restore', 'exit', 'normal', 'default', 'cancel', 'stop', 'end', 'quit', 'back'].includes(rawOp)) normOp = 'reset';
+        else if (['hide', 'disable', 'close'].includes(rawOp)) normOp = 'off';
+        if (!['preview', 'reset', 'off'].includes(normOp)) {
+          throw new Error('模型返回了不支持的节日操作，未执行。');
+        }
+        const normTheme = normalizeFestivalTheme(action.theme || action.festival || action.label || '');
+        if (normOp === 'preview') {
+          if (normTheme === 'auto') {
+            action.op = 'reset';
+            action.theme = 'auto';
+            action.label = '';
+            continue;
+          }
+          if (!normTheme) {
+            throw new Error('模型返回了不支持的节日主题，未执行。');
+          }
+          action.op = 'preview';
+          action.theme = normTheme;
+          action.label = typeof action.label === 'string' ? action.label.trim().slice(0, 24) : '';
+        } else {
+          action.op = normOp;
+          action.theme = 'auto';
+          action.label = '';
+        }
+        continue;
+      }
+      if (action.kind === 'resident') {
+        const normOp = action.op === 'getup' || action.op === 'stop' || action.op === 'wake' ? 'stand' : action.op;
+        if (!residentOps.includes(normOp)) {
+          throw new Error('模型返回了不支持的人物动作，未执行。');
+        }
+        action.op = normOp;
+        if (action.target != null && typeof action.target !== 'string') action.target = String(action.target);
+        if (action.room != null) {
+          const rm = String(action.room).trim();
+          action.room = validRooms.includes(rm) ? rm : '';
+        }
+        continue;
+      }
       if (action.kind === 'cat') {
-        if (!['play', 'pet', 'paw', 'toy'].includes(action.op)) {
+        if (!petOps.includes(action.op)) {
           throw new Error('模型返回了不支持的互动动作，未执行。');
+        }
+        if (action.target != null && typeof action.target !== 'string') {
+          action.target = String(action.target);
+        }
+        if (action.room != null) {
+          const rm = String(action.room).trim();
+          action.room = validRooms.includes(rm) ? rm : '';
+        }
+        if (action.place != null) {
+          const pl = String(action.place).trim();
+          action.place = placeAlias[pl] || placeAlias[pl.toLowerCase()] || '';
         }
         continue;
       }
@@ -254,7 +362,10 @@ function createModelCommand() {
       ? history
           .slice(-6)
           .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-          .map((m) => ({ role: m.role, content: m.content.slice(0, 240) }))
+          .map((m) => ({
+            role: m.role,
+            content: m.role === 'assistant' ? m.content.slice(0, 600) : m.content.slice(0, 240),
+          }))
       : [];
     const targetLang = langDirective[lang] || langDirective.zh;
     const messages = [
@@ -352,7 +463,7 @@ function createModelCommand() {
       // safely surface the reply with zero device actions instead of showing a format error.
       if (plain && !plain.includes('{') && !/"actions"\s*:/.test(plain)) {
         parsed = { reply: plain, actions: [] };
-      } else if (extracted.text && !/"kind"\s*:\s*"(?:set|query|ask|cancel|cat)"/.test(plain)) {
+      } else if (extracted.text && !/"kind"\s*:\s*"(?:set|query|ask|cancel|cat|resident|festival)"/.test(plain)) {
         parsed = { reply: extracted.text, actions: [] };
       } else {
         throw err;

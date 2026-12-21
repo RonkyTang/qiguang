@@ -14,28 +14,34 @@ function poseCatTail(s, lift, play, hop, bone) {
   const m = s.mood,
     lying = m && (m.kind === 'roll' || m.kind === 'sleep') ? m.weight : 0;
   const drift = m ? -m.side * (1 + 0.018 * sin(t * 1.3 + m.seed)) : 0;
-  let tx = -0.167,
+  const isDog = s.species === 'dog';
+  const dogWag = isDog ? (0.48 + 0.35 * run + 0.3 * play) * sin(7.4 * t) : 0;
+  const segStep = isDog ? 0.021 : step;
+  let tx = isDog ? -0.195 : -0.167,
     ty = 0,
     tz = (0.208 + lift) * (1 - lying) + lying * 0.108;
   for (let j = 0; j <= 14; j++) {
     const f = j / 14;
     let az =
       PI +
-      0.26 * sin(2.3 * t - f * 2.2) +
-      (0.73 + 0.25 * play) * f * sin(2.96 * t - f * 1.8) +
-      0.18 * run * sin(stride - f * 3);
+      (isDog
+        ? dogWag * (0.3 + 0.85 * f)
+        : 0.26 * sin(2.3 * t - f * 2.2) +
+          (0.73 + 0.25 * play) * f * sin(2.96 * t - f * 1.8) +
+          0.18 * run * sin(stride - f * 3));
     // When carried, keep the plume clear of the supporting hand/body instead
     // of letting the free-walk curl point back through the holder.
     az += held * (PI + 0.32 + 0.68 * f + 0.1 * sin(t * 2.1 + f) - az);
     // Rest the plume in a hook alongside the haunches, with a lazy tip flick.
     az += lying * (PI + drift * (0.81 + 2.3 * smooth(f * 1.57)) + 0.085 * f * f * sin(t * 2.7) - az);
-    const relaxed =
-      0.32 +
-      (0.72 - 0.57 * run) * sin(PI * f) +
-      0.28 * cos(t * 2.5 - 4 * f) -
-      0.87 * f ** 4 -
-      0.38 * p.air -
-      0.22 * hop;
+    const relaxed = isDog
+      ? 0.72 + 1.35 * f - 0.15 * p.air
+      : 0.32 +
+        (0.72 - 0.57 * run) * sin(PI * f) +
+        0.28 * cos(t * 2.5 - 4 * f) -
+        0.87 * f ** 4 -
+        0.38 * p.air -
+        0.22 * hop;
     const raised = relaxed + s.curl * (1.21 + 0.48 * sin(PI * f) - 0.96 * f ** 4 - relaxed);
     const hang = -0.39 - 0.95 * sin(PI * f) + 0.52 * f ** 4 + 0.07 * sin(2 * t + f);
     const bend = raised + held * (hang - raised) +
@@ -47,34 +53,42 @@ function poseCatTail(s, lift, play, hop, bone) {
       Math.asin(Math.max(-1, Math.min(1, (0.09 - 0.027 * lying - tz) / (0.09 - 0.03 * lying)))),
     );
     bone(11 + j, 0, tx, ty, tz, az, el);
-    tx += step * cos(az) * cos(el);
-    ty += step * sin(az) * cos(el);
-    tz += step * sin(el);
+    tx += segStep * cos(az) * cos(el);
+    ty += segStep * sin(az) * cos(el);
+    tz += segStep * sin(el);
   }
 }
 
 // Shared depth buffer and the same projection as the house, including its mirrors.
 const catAtlas = new Image();
 catAtlas.src = 'data:image/webp;base64,__COAT__';
+const petGlCache = new WeakMap();
+function resetPetGlCache(gl) {
+  petGlCache.delete(gl);
+}
 function createCatRenderer(gl) {
-  const mesh = cancanMesh();
-  const program = gl.createProgram();
-  function shader(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
-    gl.attachShader(program, s);
-    gl.deleteShader(s);
-  }
-  shader(
-    gl.VERTEX_SHADER,
-    `
+  let shared = petGlCache.get(gl);
+  const stale = shared && typeof gl.isProgram === 'function' && gl.isProgram(shared.program) === false;
+  if (!shared || stale) {
+    const catMeshData = cancanMesh();
+    const dogMeshData = typeof dogMesh === 'function' ? dogMesh() : null;
+    const program = gl.createProgram();
+    function shader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      gl.attachShader(program, s);
+      gl.deleteShader(s);
+    }
+    shader(
+      gl.VERTEX_SHADER,
+      `
   layout(location=0) in vec3 pos; layout(location=1) in vec3 normal;
   layout(location=2) in vec3 dye; layout(location=3) in float joint;
   layout(location=4) in vec3 detail;
-  uniform mat4 bones[27];uniform vec3 rightV, upV, eyeV, origin;
-  uniform float blink;uniform bool indoors, toy; uniform vec2 shift; uniform float mirror;
+  uniform mat4 bones[27];uniform vec3 rightV, upV, eyeV, origin, petOrigin;
+  uniform float blink, petScale;uniform bool indoors, toy; uniform vec2 shift; uniform float mirror;
   out vec3 C, N, P, rest, dir; flat out int bodyPart;out vec2 uv;flat out int kind;
   void main(){
     int j=int(joint);bodyPart=j;rest=pos;dir=normal;kind=int(detail.x+.5);uv=detail.yz;
@@ -85,6 +99,10 @@ function createCatRenderer(gl) {
     // Weighted paws compress at floor contact. The pads spring back on lift.
     if(kind==7)P.z+=.0044*(1.-smoothstep(.0,.021,P.z-bones[0][3].z));
     if((j>=1&&j<=4)||(j>=7&&j<=10))P.z=max(P.z,bones[0][3].z-.0018);
+    if(petScale!=1.){
+      if(kind==4) P.xy=petOrigin.xy+(P.xy-petOrigin.xy)*petScale;
+      else P=petOrigin+(P-petOrigin)*petScale;
+    }
     N=mat3(bone)*normal;C=dye;
     vec3 q=P;
     if(mirror==-1.)q.z=-q.z;
@@ -94,12 +112,13 @@ function createCatRenderer(gl) {
     if(indoors){float z=-dot(q,eyeV);gl_Position=vec4(dot(q,rightV),dot(q,upV),1.005*z-.086,z);}
     else gl_Position=vec4(dot(q,rightV)+shift.x,dot(q,upV)+shift.y,2.*(4.-P.z)/5.-1.,1.);
   }`,
-  );
-  shader(
-    gl.FRAGMENT_SHADER,
-    `
+    );
+    shader(
+      gl.FRAGMENT_SHADER,
+      `
    flat in int bodyPart;in vec3 C,N,P,rest,dir;uniform sampler2D coat;uniform float blink; in vec2 uv;flat in int kind;out vec4 col;
   uniform vec3 headPos,soles[4];uniform vec4 ball;uniform float resting;uniform vec3 plumeShadow[5];uniform vec2 gaze;uniform float mirror,lightLevel,air,footZ;uniform vec3 eyeV,origin;uniform bool indoors;
+  uniform vec3 coatA,coatB,coatC,eyeTint;uniform int pattern,species;
   void main(){
     if((mirror==-2.&&P.y>7.927)||(mirror==-3.&&P.x>7.857))discard;
     if(kind==4){
@@ -126,24 +145,110 @@ function createCatRenderer(gl) {
     vec3 key=normalize(vec3(-.5,-.38,.87)+.44*eye);
     float dif=.5+.5*dot(key,n),rim=pow(max(0.,1.-abs(dot(n,eye))),3.);
     float light=.606+.346*dif+.066*n.z+.098*rim;
-    vec3 rgb=C*light+vec3(.035,.03,.022)*rim;
+    vec3 baseC=C;
+    if((kind==0||kind==6)&&(species==1||pattern>0)){
+      float lum=dot(C,vec3(.299,.587,.114));
+      float isLight=clamp((lum-.54)/.41,0.,1.);
+      if(species==1){
+        baseC=mix(coatA,coatB,isLight);
+        if(pattern==1&&bodyPart==1&&rest.z>.02&&abs(rest.x)<.15){
+          float saddle=smoothstep(.01,.07,rest.z-.08*abs(rest.x));
+          baseC=mix(baseC,coatC,saddle*.88);
+        }
+      }else if(pattern==1){
+        float stripe=.5+.5*sin(rest.x*58.+rest.y*16.+rest.z*24.);
+        vec3 orange=mix(coatA,coatC,smoothstep(.55,.92,stripe)*.55);
+        baseC=mix(orange,coatB,isLight*.72);
+      }else if(pattern==2){
+        float p1=sin(rest.x*19.+rest.y*15.+1.1)*cos(rest.z*17.-rest.y*11.);
+        float p2=cos(rest.x*14.-rest.z*16.+2.3)*sin(rest.y*18.+rest.x*9.);
+        baseC=coatB;
+        if(p1>.18) baseC=coatA;
+        if(p2>.24) baseC=coatC;
+      }else if(pattern==3){
+        float pt=(bodyPart>=3&&bodyPart<=4)||(bodyPart>=11&&bodyPart<=25)?1.:0.;
+        if(bodyPart>=7&&bodyPart<=10) pt=smoothstep(-.02,-.10,rest.z)*.85;
+        baseC=mix(coatB,coatA,pt);
+      }else if(pattern==4){
+        baseC=mix(coatA,coatB,isLight);
+      }else if(pattern==5){
+        baseC=mix(coatC,coatB,.65+.35*isLight);
+      }else if(pattern==6){
+        baseC=mix(coatC,coatA,.55+.45*isLight);
+      }
+      if(kind==6){
+        float pinkEar=clamp((C.r-C.b-.16)*2.8,0.,1.);
+        baseC=mix(baseC,C,pinkEar);
+      }
+    }
+    vec3 rgb=baseC*light+vec3(.035,.03,.022)*rim;
     rgb*=.83+.17*smoothstep(.0,.16,P.z-footZ);
-    // Milk-white bib and a slate cap split by Cancan's white blaze. Shapes
-    // live on the convex head, so lids, pupils and the nose cannot detach.
-    if(kind==5){
+    if(kind==5&&species==1){
+      // Sculpted canine face: urajiro cheeks/muzzle, eyebrow pips, glossy dark nose, smile & eyes.
+      vec2 f=rest.yz*1000.;
+      float x=abs(f.x),y=f.y,front=smoothstep(.03,.085,rest.x);
+      float muzzleWhite=1.-smoothstep(-16.,38.,y-0.25*x);
+      float cheekWhite=exp(-dot((vec2(x,y)-vec2(62.,-30.))/vec2(52.,36.),(vec2(x,y)-vec2(62.,-30.))/vec2(52.,36.)));
+      float pip=exp(-dot((vec2(x,y)-vec2(40.,36.))/vec2(14.,10.),(vec2(x,y)-vec2(40.,36.))/vec2(14.,10.)));
+      float blaze=pattern==3?(1.-smoothstep(8.,22.,x))*(1.-smoothstep(55.,95.,y)):0.;
+      float white=clamp(max(max(muzzleWhite,cheekWhite*.85),max(pip*.85,blaze)),0.,1.)*front;
+      vec3 fur=mix(coatA,coatB,white);
+      if(pattern==4) fur=mix(coatA,coatB,white*.4);
+      rgb=fur*light+vec3(.035,.03,.024)*rim;
+      if(rest.x>.04){
+        float aa=clamp(fwidth(y)*.56,.52,2.7);
+        // Glossy wet dark canine nose at snout tip
+        float nz=(y+22.)/14.;
+        float nose=length(vec2(x/(17.5+clamp(nz,-1.,1.)*4.5),nz));
+        vec3 noseCol=vec3(.085,.072,.078)*(.75+.25*light)+vec3(.32,.3,.34)*exp(-dot((f-vec2(4.,-17.))/vec2(6.,3.5),(f-vec2(4.,-17.))/vec2(6.,3.5)));
+        rgb=mix(rgb,noseCol,front*(1.-smoothstep(.92-aa*.08,1.04+aa*.08,nose)));
+        // Happy smile & small pink tongue
+        float lip=length(vec2(x-16.,(y+46.)*1.25));
+        float mouth=abs(lip-15.);
+        float stroke=(1.-smoothstep(1.4-aa,1.9+aa,mouth))*(1.-smoothstep(-48.,-42.,y));
+        stroke=max(stroke,1.-smoothstep(1.3-aa,1.9+aa,length(vec2(x,y-clamp(y,-48.,-30.)))));
+        rgb=mix(rgb,vec3(.18,.12,.12),stroke*front);
+        float tongue=length(vec2(x/10.5,(y+56.)/9.5));
+        rgb=mix(rgb,vec3(.96,.48,.52)*light,front*(1.-smoothstep(.88,1.04,tongue)));
+        // Warm canine eyes
+        vec2 q=vec2((x-48.)/19.5,(y-10.)/19.5);
+        float openness=1.-blink;
+        float h=.09+.91*openness;
+        vec2 eyeUV=vec2(q.x,q.y/h);
+        float d=length(eyeUV);
+        float edge=clamp(fwidth(d)*.6,.024,.35);
+        float border=1.-smoothstep(1.-edge,1.+edge,d);
+        vec2 g=vec2(sign(f.x)*q.x,q.y)-gaze;
+        vec3 irisCol=mix(eyeTint,vec3(.08,.06,.06),smoothstep(-.4,.5,length(g)));
+        float spot=length((g-vec2(.28,.34))/.22);
+        irisCol=mix(irisCol,vec3(1.,.99,.96),1.-smoothstep(.75,1.08,spot));
+        rgb=mix(rgb,irisCol,border*front*smoothstep(.15,.65,openness));
+      }
+    } else if(kind==5){
       vec2 f=rest.yz*1000.;
       float x=abs(f.x),y=f.y,front=smoothstep(.036,.084,rest.x);
       float blaze=10.+27.*(1.-smoothstep(-26.,64.,y))+6.*sin(y*.045+.38);
       float bridge=(1.-smoothstep(blaze-3.,blaze+3.,abs(f.x-3.*sin(y*.06))))*(1.-smoothstep(70.,98.,y));
       float line=-23.-11.*exp(-pow(abs(x-61.)/31.,2.))+13.*smoothstep(78.,144.,x)+2.1*sin(f.x*.062);
       float white=max(1.-smoothstep(line-3.2,line+3.2,y),front*bridge);
-      vec3 cap=mix(vec3(.488,.474,.53),vec3(.658,.64,.68),smoothstep(-65.,130.,y));
+      vec3 cap=mix(coatA,coatC,smoothstep(-65.,130.,y));
+      if(pattern==1){
+        float st=.5+.5*sin(x*.14+y*.06);
+        cap=mix(coatA,coatC,smoothstep(.5,.9,st)*.6);
+      }else if(pattern==2){
+        cap=f.x>6.?coatA:coatC;
+      }else if(pattern==3){
+        float mask=exp(-dot((vec2(x,y)-vec2(0.,-12.))/vec2(78.,52.),(vec2(x,y)-vec2(0.,-12.))/vec2(78.,52.)));
+        cap=mix(coatB,coatA,mask);
+        white=0.;
+      }else if(pattern==5||pattern==6){
+        white=0.;
+      }
       float stripe=(1.-smoothstep(2.,12.,abs(x-46.-.21*y)))*smoothstep(47.,92.,y);
       cap*=1.-.071*stripe;
-      vec3 cream=vec3(1.,.975,.929);
+      vec3 cream=coatB;
       rgb=mix(cap,cream,white)*light+vec3(.04,.033,.03)*rim;
       if(rest.x>.038){
-        // Cheek tint, whisker follicles, tiny rose snout and a curved 'w'.
         vec2 cheek=(vec2(x,y)-vec2(85.,-43.))/vec2(24.,12.5);
         rgb=mix(rgb,vec3(1.,.658,.636),.56*exp(-dot(cheek,cheek))*front);
         float lip=length(vec2(x-12.,(y+41.)*1.25));
@@ -159,8 +264,6 @@ function createCatRenderer(gl) {
         vec3 rose=mix(vec3(.706,.318,.337),vec3(1.,.663,.616),smoothstep(-.93,.76,nz));
         rose+=.22*exp(-dot((f-vec2(3.,-24.))/vec2(4.4,2.4),(f-vec2(3.,-24.))/vec2(4.4,2.4)));
         rgb=mix(rgb,rose*mix(.87,1.,light),front*(1.-smoothstep(.96-aa*.094,1.02+aa*.094,nose)));
-        // Rather than scaling a separate eyeball through the lid, a curved
-        // aperture closes over the iris on the surface itself.
         vec2 q=vec2((x-57.)/23.6,(y-.45)/23.8);
         float openness=1.-blink;
         float bend=blink*(.16-.42*q.x*q.x);
@@ -173,7 +276,7 @@ function createCatRenderer(gl) {
         vec2 g=vec2(sign(f.x)*q.x,q.y)-gaze;
         g.x+=sign(f.x)*.046;
         float pupil=length(g/vec2(.666,.727))/(1.+.153*(1.-lightLevel));
-        vec3 glass=mix(vec3(.72,.786,.484),vec3(.212,.316,.289),smoothstep(-.89,.31,q.y));
+        vec3 glass=mix(eyeTint,eyeTint*.38,smoothstep(-.89,.31,q.y));
         float center=1.-smoothstep(.955-edge,1.+edge,pupil);
         glass=mix(glass,mix(vec3(.196,.139,.144),vec3(.093,.082,.116),smoothstep(-.67,.15,q.y)),center);
         glass+=vec3(.096,.108,.151)*smoothstep(.03,.79,q.y);
@@ -193,14 +296,18 @@ function createCatRenderer(gl) {
     if(bodyPart==1){
       float collar=1.-smoothstep(.109,.202,distance(P,headPos));
       rgb*=1.-.174*collar;
-      vec2 tummy=vec2((rest.x+.023)/.13,rest.y/.075);
-      float fluff=exp(-dot(tummy,tummy))*(1.-smoothstep(-.095,-.042,rest.z));
-      rgb=mix(rgb,vec3(1.045,.877,.804)*light,fluff*.89);
+      if(species==0&&pattern==0){
+        vec2 tummy=vec2((rest.x+.023)/.13,rest.y/.075);
+        float fluff=exp(-dot(tummy,tummy))*(1.-smoothstep(-.095,-.042,rest.z));
+        rgb=mix(rgb,vec3(1.045,.877,.804)*light,fluff*.89);
+      }
     }
     if(kind==9){
       vec3 b=normalize(rest);
       float winding=sin(10.*b.z+2.*b.y+1.4*b.x);
-      vec3 yarn=mix(vec3(.845,.27,.202),vec3(1.,.746,.36),smoothstep(-.17,.1,winding));
+      vec3 yarn=species==1
+        ? mix(vec3(.68,.88,.18),vec3(.96,.98,.92),smoothstep(.76,.88,abs(sin(4.*b.x+4.*b.y))))
+        : mix(vec3(.845,.27,.202),vec3(1.,.746,.36),smoothstep(-.17,.1,winding));
       rgb=yarn*(light+.055*sin(88.*b.z+17.*b.y+12.*b.x))*(.65+.35*smoothstep(.0,.036,P.z-footZ));
     }
     if(bodyPart>=7&&bodyPart<=10&&kind==0)rgb*=1.-.074*smoothstep(-.086,.018,rest.z);
@@ -216,32 +323,44 @@ function createCatRenderer(gl) {
     if(kind==3)rgb=mix(C,rgb,.52);
     col=vec4(rgb*mix(vec3(.396,.43,.536),vec3(1.026,1.012,1.),lightLevel),1.);
   }`,
-  );
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-  const u = Object.fromEntries(
-    'bones rightV upV eyeV origin indoors toy shift mirror lightLevel air footZ coat blink soles gaze headPos ball resting plumeShadow'
-      .split(' ')
-      .map((k) => [k, gl.getUniformLocation(program, k)]),
-  );
-  const atlas = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE2);
-  gl.bindTexture(gl.TEXTURE_2D, atlas);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, catAtlas);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.activeTexture(gl.TEXTURE0);
-  const vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-  [0, 3, 6, 9, 10].forEach((start, i) => {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, i === 3 ? 1 : 3, gl.FLOAT, false, 52, start * 4);
-  });
-  gl.bindVertexArray(null);
+    );
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    const u = Object.fromEntries(
+      'bones rightV upV eyeV origin petOrigin petScale indoors toy shift mirror lightLevel air footZ coat blink soles gaze headPos ball resting plumeShadow coatA coatB coatC eyeTint pattern species'
+        .split(' ')
+        .map((k) => [k, gl.getUniformLocation(program, k)]),
+    );
+    const atlas = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, atlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, catAtlas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.activeTexture(gl.TEXTURE0);
+    function uploadMesh(m) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, m.vertices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.STATIC_DRAW);
+      [0, 3, 6, 9, 10].forEach((start, i) => {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, i === 3 ? 1 : 3, gl.FLOAT, false, 52, start * 4);
+      });
+      gl.bindVertexArray(null);
+      return { vao, mesh: m };
+    }
+    shared = {
+      program,
+      u,
+      cat: uploadMesh(catMeshData),
+      dog: dogMeshData ? uploadMesh(dogMeshData) : null,
+    };
+    petGlCache.set(gl, shared);
+  }
+  const { program, u } = shared;
   const { cos, sin } = Math;
   const transforms = new Float32Array(27 * 16),
     soles = new Float32Array(12),
@@ -548,10 +667,29 @@ function createCatRenderer(gl) {
       visible = false;
       return;
     }
+    const bundle = s.species === 'dog' && shared.dog ? shared.dog : shared.cat;
+    const { vao, mesh } = bundle;
+    const ap = s.appearance || {
+      speciesId: s.species === 'dog' ? 1 : 0,
+      pattern: 0,
+      coatA: [0.488, 0.474, 0.53],
+      coatB: [1.0, 0.975, 0.929],
+      coatC: [0.658, 0.64, 0.68],
+      eye: [0.72, 0.786, 0.484],
+      scale: 1,
+    };
     gl.useProgram(program);
     gl.bindVertexArray(vao);
     gl.disable(gl.CULL_FACE);
     gl.depthRange(0, 1);
+    gl.uniform3fv(u.petOrigin, [s.p.x, s.p.y, s.p.z]);
+    gl.uniform1f(u.petScale, ap.scale || 1);
+    gl.uniform3fv(u.coatA, ap.coatA);
+    gl.uniform3fv(u.coatB, ap.coatB);
+    gl.uniform3fv(u.coatC, ap.coatC);
+    gl.uniform3fv(u.eyeTint, ap.eye);
+    gl.uniform1i(u.pattern, ap.pattern || 0);
+    gl.uniform1i(u.species, ap.speciesId || 0);
     gl.uniform3fv(u.headPos, transforms, 44, 3);
     gl.uniform3fv(u.soles, soles);
     gl.uniform4f(u.ball, transforms[108], transforms[109], transforms[110], s.ballSize);

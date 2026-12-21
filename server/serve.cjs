@@ -77,6 +77,83 @@ function isSameOriginPost(req, host) {
   return true;
 }
 
+function sanitizeRosterPayload(value) {
+  const bedrooms = new Set(['master', 'guest', 'auto']);
+  const genders = new Set(['male', 'female', 'neutral']);
+  const builds = new Set(['slim', 'normal', 'athletic', 'chubby']);
+  const hairStyles = new Set(['parted', 'short', 'bob', 'long', 'ponytail', 'bun', 'buzz']);
+  const skins = new Set(['fair', 'warm', 'wheat', 'tan']);
+  const outfits = new Set(['cream', 'navy', 'sage', 'rose', 'slate', 'wine']);
+  const hairs = new Set(['black', 'chestnut', 'honey', 'auburn', 'silver', 'white']);
+  const scaleHeight = { petite: 158, normal: 172, tall: 185 };
+  const catCoats = new Set(['bluewhite', 'orange', 'calico', 'ragdoll', 'tuxedo', 'white', 'black']);
+  const dogCoats = new Set(['shiba', 'corgi', 'golden', 'border', 'caramel']);
+  const petSizes = new Set(['small', 'normal', 'chubby']);
+  const cleanName = (s, fallback) => String(s ?? '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 16) || fallback;
+  const now = new Date();
+  const cleanBirthDate = (raw, legacyAge) => {
+    const str = typeof raw === 'string' ? raw.trim() : '';
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) {
+      const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+      const dt = new Date(y, mo - 1, d);
+      if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d && y >= 1910 && dt.getTime() <= now.getTime() + 86400000) {
+        return `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+    const safeAge = Number.isFinite(Number(legacyAge)) ? Math.max(0, Math.min(100, Math.round(Number(legacyAge)))) : 28;
+    return `${now.getFullYear() - safeAge}-05-16`;
+  };
+  const calcAge = (bd) => {
+    const [, y, mo, d] = bd.match(/^(\d{4})-(\d{2})-(\d{2})$/).map(Number);
+    let a = now.getFullYear() - y;
+    const cm = now.getMonth() + 1, cd = now.getDate();
+    if (cm < mo || (cm === mo && cd < d)) a -= 1;
+    return Math.max(0, Math.min(120, a));
+  };
+  const residents = (Array.isArray(value?.residents) ? value.residents : [])
+    .slice(0, 4)
+    .map((r, i) => {
+      const birthDate = cleanBirthDate(r?.birthDate, r?.age);
+      const age = calcAge(birthDate);
+      const rawHeight = Number(r?.height);
+      const fallbackH = scaleHeight[r?.scale] || 172;
+      const height = Number.isFinite(rawHeight) ? Math.max(100, Math.min(205, Math.round(rawHeight))) : fallbackH;
+      return {
+        id: typeof r?.id === 'string' && /^[a-zA-Z0-9_-]{2,40}$/.test(r.id) ? r.id : `res-${i + 1}`,
+        name: cleanName(r?.name, i === 0 ? '我' : `家人${i + 1}`),
+        gender: genders.has(r?.gender) ? r.gender : 'male',
+        birthDate,
+        age,
+        height,
+        build: builds.has(r?.build) ? r.build : 'normal',
+        hairStyle: hairStyles.has(r?.hairStyle) ? r.hairStyle : 'parted',
+        hair: hairs.has(r?.hair) ? r.hair : 'black',
+        skin: skins.has(r?.skin) ? r.skin : 'warm',
+        outfit: outfits.has(r?.outfit) ? r.outfit : 'cream',
+        glasses: typeof r?.glasses === 'boolean' ? r.glasses : true,
+        bedroom: bedrooms.has(r?.bedroom) ? r.bedroom : i === 0 ? 'master' : 'guest',
+        scale: height < 163 ? 'petite' : height > 180 ? 'tall' : 'normal',
+        primary: !!r?.primary,
+      };
+    });
+  if (residents.length && !residents.some((r) => r.primary)) residents[0].primary = true;
+  const pets = (Array.isArray(value?.pets) ? value.pets : [])
+    .slice(0, 4)
+    .map((p, i) => {
+      const species = p?.species === 'dog' ? 'dog' : 'cat';
+      const validCoats = species === 'dog' ? dogCoats : catCoats;
+      return {
+        id: typeof p?.id === 'string' && /^[a-zA-Z0-9_-]{2,40}$/.test(p.id) ? p.id : `pet-${i + 1}`,
+        name: cleanName(p?.name, species === 'dog' ? `小狗${i + 1}` : i === 0 ? '灿灿' : `小猫${i + 1}`),
+        species,
+        coat: validCoats.has(p?.coat) ? p.coat : species === 'dog' ? 'shiba' : 'bluewhite',
+        size: petSizes.has(p?.size) ? p.size : 'normal',
+      };
+    });
+  return { residents, pets };
+}
+
 function publicModelConfig(saved) {
   if (!saved || typeof saved !== 'object') return {};
   return {
@@ -143,12 +220,17 @@ const server = createServer((req, res) => {
       sendJson(res, 200, configDb.get('resident') || {});
       return;
     }
+    if (requested === 'roster') {
+      sendJson(res, 200, configDb.get('roster') || {});
+      return;
+    }
     if (requested) {
       sendJson(res, 400, { error: '未知的配置范围。' });
       return;
     }
     sendJson(res, 200, {
       resident: configDb.get('resident') || {},
+      roster: configDb.get('roster') || {},
       model: publicModelConfig(configDb.get('model')),
     });
     return;
@@ -162,12 +244,22 @@ const server = createServer((req, res) => {
     void readJson(req)
       .then((body) => {
         if (
-          !['resident', 'model'].includes(body.scope) ||
+          !['resident', 'model', 'roster'].includes(body.scope) ||
           !body.value ||
           typeof body.value !== 'object' ||
           Array.isArray(body.value)
         ) {
           sendJson(res, 400, { error: '配置范围或内容无效。' });
+          return;
+        }
+        if (body.scope === 'roster') {
+          if (!Array.isArray(body.value.residents) || !Array.isArray(body.value.pets)) {
+            sendJson(res, 400, { error: '成员与宠物列表格式无效。' });
+            return;
+          }
+          const stored = sanitizeRosterPayload(body.value);
+          configDb.set('roster', stored);
+          sendJson(res, 200, { ok: true, value: stored });
           return;
         }
         if (body.scope === 'model') {

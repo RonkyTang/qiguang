@@ -1,6 +1,9 @@
 // Plan metres, as in scene.h. No timers: both locomotion and rests use step(seconds).
 // With { free: true }, wait at every stop (including reset) for depart('walk'|'trot'|'zoom').
-function createCatWalk(random = Math.random, { free = false, clearance, perches: enablePerches = false } = {}) {
+function createCatWalk(
+  random = Math.random,
+  { free = false, clearance, perches: enablePerches = false, species = 'cat', perchOccupancy = null, id = 'pet-cancan', spawn = null } = {},
+) {
   const pose = {};
   const between = (a, b) => a + (b - a) * random();
   const mix = (a, b, f) => a + (b - a) * f;
@@ -49,31 +52,45 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
     return 0.024 * ease(Math.min(1, Math.max(0, (0.2 - d) / 0.1225)));
   }
 
-  // Elevated furniture perches: sofa, TV cabinet, master bed, guest bed (dining table excluded).
+  // Elevated furniture perches: sofa, TV cabinet (cats only), master bed, guest bed (dining table excluded).
+  let currentSpecies = species === 'dog' ? 'dog' : 'cat';
   const PERCHES = [
-    { id: 'sofa', label: '沙发上', room: '客厅', x: 5.88, y: 3.22, z: 0.56, angle: 0, launch: { x: 6.56, y: 3.22 } },
-    { id: 'tv', label: '电视柜上', room: '客厅', x: 7.66, y: 3.82, z: 0.46, angle: Math.PI, launch: { x: 6.88, y: 3.82 } },
-    { id: 'masterBed', label: '主卧床上', room: '主卧', x: 3.65, y: 3.8, z: 0.93, angle: 0.65, launch: { x: 4.28, y: 4.46 } },
-    { id: 'guestBed', label: '次卧床上', room: '次卧', x: 1.45, y: 6.15, z: 0.665, angle: -0.45, launch: { x: 2.26, y: 5.75 } },
+    { id: 'sofa', label: '沙发上', room: '客厅', x: 5.88, y: 3.22, z: 0.56, angle: 0, launch: { x: 6.56, y: 3.22 }, dogOk: true },
+    { id: 'tv', label: '电视柜上', room: '客厅', x: 7.66, y: 3.82, z: 0.46, angle: Math.PI, launch: { x: 6.88, y: 3.82 }, dogOk: false },
+    { id: 'masterBed', label: '主卧床上', room: '主卧', x: 3.65, y: 3.8, z: 0.93, angle: 0.65, launch: { x: 4.28, y: 4.46 }, dogOk: true },
+    { id: 'guestBed', label: '次卧床上', room: '次卧', x: 1.45, y: 6.15, z: 0.665, angle: -0.45, launch: { x: 2.26, y: 5.75 }, dogOk: true },
   ];
+  function releasePerchClaim() {
+    if (!perchOccupancy) return;
+    for (const [k, v] of perchOccupancy) if (v === id) perchOccupancy.delete(k);
+  }
+  function claimPerch(p) {
+    releasePerchClaim();
+    if (perchOccupancy && p) perchOccupancy.set(p.id, id);
+  }
 
   let here, choices, wait, first, path, index, time, turn, startAngle, hopDue, hops;
   let detached, yielding, lastHuman, escape, hold;
   let leap, currentPerch, pendingPerch;
   function reset() {
+    releasePerchClaim();
+    const sx = Number.isFinite(spawn?.x) ? spawn.x : 6.86;
+    const sy = Number.isFinite(spawn?.y) ? spawn.y : 3.5;
+    const sa = Number.isFinite(spawn?.angle) ? spawn.angle : Math.PI / 2;
     Object.assign(pose, {
-      x: 6.86,
-      y: 3.5,
+      x: sx,
+      y: sy,
       z: 0,
       ground: 0,
-      angle: Math.PI / 2,
+      angle: sa,
       speed: 0,
       air: 0,
-      room: '客厅',
+      room: room(sx, sy),
       ...(enablePerches ? { perch: '' } : {}),
     });
     here = lounge;
-    detached = yielding = false;
+    detached = Boolean(spawn);
+    yielding = false;
     lastHuman = escape = null;
     leap = currentPerch = pendingPerch = null;
     hold = 0;
@@ -406,6 +423,8 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
       pose.air = 0;
       pose.speed = 0;
       currentPerch = leap.perch;
+      if (currentPerch) claimPerch(currentPerch);
+      else releasePerchClaim();
       pose.perch = currentPerch ? currentPerch.label : '';
       pose.room = currentPerch ? currentPerch.room : room(pose.x, pose.y);
       detached = !currentPerch;
@@ -466,7 +485,11 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
 
   function pickPerch() {
     const candidates = PERCHES.filter(
-      (p) => (!lastHuman || distance(lastHuman, p) >= 0.95) && (!currentPerch || p.id !== currentPerch.id),
+      (p) =>
+        (currentSpecies !== 'dog' || p.dogOk) &&
+        (!perchOccupancy || !perchOccupancy.get(p.id) || perchOccupancy.get(p.id) === id) &&
+        (!lastHuman || distance(lastHuman, p) >= 0.95) &&
+        (!currentPerch || p.id !== currentPerch.id),
     );
     if (!candidates.length) return null;
     const sameRoom = candidates.filter((p) => p.room === pose.room);
@@ -474,13 +497,18 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
     return pool[Math.floor(random() * pool.length)];
   }
 
-  function hopToPerch(targetOrId, gait = 'trot') {
-    if (path || leap) return false;
+  function hopToPerch(targetOrId, gait = 'trot', force = false) {
+    if (leap) return false;
+    if (path) {
+      if (!force) return false;
+      stop();
+    }
     const target =
       typeof targetOrId === 'string'
-        ? PERCHES.find((p) => p.id === targetOrId)
+        ? PERCHES.find((p) => p.id === targetOrId && (currentSpecies !== 'dog' || p.dogOk))
         : targetOrId || pickPerch();
     if (!target) return false;
+    if (perchOccupancy && perchOccupancy.get(target.id) && perchOccupancy.get(target.id) !== id) return false;
     if (currentPerch) {
       const fromPerch = currentPerch;
       startLeap({ ...fromPerch.launch, z: 0 }, null, () => {
@@ -488,12 +516,16 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
       });
       return true;
     }
+    claimPerch(target);
     if (distance(pose, target.launch) < 0.16) {
       startLeap(target, target, null);
       return true;
     }
     const samples = (lastHuman && connect(target.launch, lastHuman)) || connect(target.launch);
-    if (!samples) return false;
+    if (!samples) {
+      releasePerchClaim();
+      return false;
+    }
     pendingPerch = target;
     detached = true;
     plan(gait, samples);
@@ -651,6 +683,32 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
     return yielding;
   }
 
+  function hopDown() {
+    if (!currentPerch) return false;
+    const from = currentPerch;
+    pendingPerch = null;
+    startLeap({ ...from.launch, z: 0 }, null, null);
+    return true;
+  }
+
+  function goToRoom(roomName) {
+    const map = {
+      客厅: lounge,
+      客餐厅: lounge,
+      阳台: balcony,
+      餐区: table,
+      餐厅: table,
+      玄关: foyer,
+      主卧: main,
+      次卧: small,
+      过道: fork,
+    };
+    const goal = map[roomName];
+    if (!goal || leap) return false;
+    const target = { x: (goal.x0 + goal.x1) * 0.5, y: (goal.y0 + goal.y1) * 0.5 };
+    return approach(target);
+  }
+
   reset();
   const walk = { pose, step, resume, reset };
   if (!free) return walk;
@@ -658,7 +716,26 @@ function createCatWalk(random = Math.random, { free = false, clearance, perches:
     ...walk,
     depart,
     hopToPerch,
-    perches: PERCHES.map(({ id, label, room: r, x, y, z }) => ({ id, label, room: r, x, y, z })),
+    hopDown,
+    goToRoom,
+    setSpecies(next) {
+      currentSpecies = next === 'dog' ? 'dog' : 'cat';
+      if (currentSpecies === 'dog' && currentPerch && !currentPerch.dogOk) {
+        const fromPerch = currentPerch;
+        startLeap({ ...fromPerch.launch, z: 0 }, null, null);
+      }
+    },
+    releasePerchClaim,
+    get perches() {
+      return PERCHES.filter((p) => currentSpecies !== 'dog' || p.dogOk).map(({ id: pid, label, room: r, x, y, z }) => ({
+        id: pid,
+        label,
+        room: r,
+        x,
+        y,
+        z,
+      }));
+    },
     approach,
     avoid,
     stop,

@@ -970,8 +970,8 @@ function createHumanRenderer(gl) {
       layout(location=0) in vec3 pos; layout(location=1) in vec3 normal;
       layout(location=2) in vec3 dye; layout(location=3) in float joint;
       layout(location=4) in vec2 weave; layout(location=5) in float material;
-      uniform mat4 bones[30]; uniform vec3 rightV, upV, eyeV, origin;
-      uniform vec2 shift; uniform bool indoors; uniform float mirror;
+      uniform mat4 bones[30]; uniform vec3 rightV, upV, eyeV, origin, bodyOrigin;
+      uniform vec2 shift; uniform bool indoors; uniform float mirror, bodyScale, bodyWidth;
       out vec3 C, N, P; out vec2 uv; flat out int kind, part;
       void main(){
         int i=int(joint); float f=fract(joint); mat4 b=bones[i];
@@ -1000,6 +1000,11 @@ function createHumanRenderer(gl) {
           N=ring*normal;
         }
         C=dye; uv=weave; kind=int(material); part=i;
+        if(bodyScale!=1. || bodyWidth!=1.){
+          vec3 d=P-bodyOrigin;
+          if(kind==4||kind==5) P.xy=bodyOrigin.xy+d.xy*(bodyScale*bodyWidth);
+          else P=bodyOrigin+vec3(d.xy*(bodyScale*bodyWidth), d.z*bodyScale);
+        }
         vec3 q=P;
         if(mirror==-1.) q.z=-q.z;
         if(mirror==-2.) q.y=15.8644-q.y;
@@ -1015,7 +1020,7 @@ function createHumanRenderer(gl) {
       gl.FRAGMENT_SHADER,
       `
       in vec3 C, N, P; in vec2 uv; flat in int kind, part; out vec4 col;
-      uniform vec3 eyeV, origin, soles[4], chest, face;
+      uniform vec3 eyeV, origin, soles[4], chest, face, clothTint, trimTint, skinTint;
       uniform float mirror, lightLevel, floorZ, seated; uniform bool indoors;
       float bell(vec2 q){return exp(-dot(q,q));}
       void main(){
@@ -1043,6 +1048,7 @@ function createHumanRenderer(gl) {
         float diff=.5+.5*dot(n,L);
         vec3 base=C;
         if(kind==1){
+          base=(base/vec3(1.,.957,.863))*clothTint;
           // Integrate fine pinstripes over a pixel footprint; fade to the mean
           // rather than scintillating as the camera crosses the room.
           float w=max(.001,fwidth(uv.x));
@@ -1051,7 +1057,7 @@ function createHumanRenderer(gl) {
           base*=1.-vec3(.20,.32,.28)*mix(band,.082,smoothstep(.32,.84,w));
           float aa=max(.00035,.54*fwidth(uv.y));
           float welt=(1.-smoothstep(.0034-aa,.0034+aa,abs(uv.y)))*min(1.,.0068/aa);
-          base=mix(base,vec3(.53,.135,.223),welt);
+          base=mix(base,trimTint,welt);
         }
         vec3 shade=mix(vec3(.584,.54,.565),vec3(.983,.969,.94),diff)+.081*n.z;
         vec3 rgb=base*shade+rim*(.086*base+vec3(.045,.04,.032));
@@ -1060,7 +1066,7 @@ function createHumanRenderer(gl) {
         if(kind==3) {
           diff=.5+.5*dot(n,normalize(vec3(-.46,-.43,.92)+.88*V));
           float soft=.68+.342*diff+.066*n.z;
-          rgb=vec3(1.015,.799,.685)*soft+vec3(.064,.018,.012)*(1.-diff)+.04*pow(spec,12.);
+          rgb=skinTint*soft+vec3(.064,.018,.012)*(1.-diff)+.04*pow(spec,12.);
           rgb+=.086*rim;
         }
         if(kind==1) rgb+=vec3(.042,.039,.033)*pow(spec,9.);
@@ -1074,7 +1080,7 @@ function createHumanRenderer(gl) {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS))
       throw Error(gl.getProgramInfoLog(program));
     loc = Object.fromEntries(
-      'bones rightV upV eyeV origin shift indoors mirror lightLevel soles chest face floorZ seated'
+      'bones rightV upV eyeV origin bodyOrigin shift indoors mirror bodyScale bodyWidth lightLevel soles chest face floorZ seated clothTint trimTint skinTint'
         .split(' ')
         .map((k) => [k, gl.getUniformLocation(program, k)]),
     );
@@ -1148,8 +1154,28 @@ function createHumanRenderer(gl) {
     const desk = action === 'computer' || action === 'eat';
     const chair = lounge || desk;
     const seat = s.seat ? toLocal(s.seat) : [0, 0, sleep ? 0.73 : lounge ? 0.52 : 0.46];
-    const sit = chair ? w : 0,
-      lie = sleep ? w : 0;
+    // Multi-stage biomechanics: step on clear floor -> sit facing outward on outer edge -> pivot & lift legs over edge -> recline.
+    const stepIn = chair ? ramp(0, 0.48, w) : 0;
+    const sit = chair ? ramp(0.4, 0.96, w) : 0;
+    const sitSettle = chair ? ramp(0.72, 1, w) : w;
+    const bedStep = sleep ? ramp(0, 0.28, w) : 0;
+    const bedSit = sleep ? ramp(0.24, 0.52, w) : 0;
+    const bedPivot = sleep ? ramp(0.5, 0.88, w) : 0;
+    const lie = sleep ? ramp(0.58, 0.98, w) : 0;
+    const relEdgeYaw =
+      sleep && Number.isFinite(s.edgeYaw) ? atan2(sin(s.edgeYaw - angle), cos(s.edgeYaw - angle)) : 0;
+    const bodyYaw = sleep ? relEdgeYaw * bedStep * (1 - bedPivot) : 0;
+    const edgeStandL = s.edgeStand ? toLocal(s.edgeStand) : [0, 0, 0];
+    const edgeSeatL = s.edgeSeat ? toLocal(s.edgeSeat) : [lerp(0, seat[0], 0.45), lerp(0, seat[1], 0.45), seat[2]];
+    const edgeStand = [edgeStandL[0], edgeStandL[1], 0.752];
+    const edgeHip = [edgeSeatL[0], edgeSeatL[1], max(0.56, edgeSeatL[2] + 0.06)];
+    const preSeat = [seat[0] + (lounge ? 0.34 : 0.16), seat[1], 0.752];
+    const moveStep = chair ? stepIn : bedStep;
+    const moveActive = (chair ? sin(PI * stepIn) : sin(PI * bedStep)) * (1 - max(sit, bedSit));
+    const stepCycle = moveStep * PI * 2;
+    const bodyFwd = [cos(bodyYaw), sin(bodyYaw)];
+    const bodyLeft = [-sin(bodyYaw), cos(bodyYaw)];
+    const edgeLeft = [-sin(relEdgeYaw), cos(relEdgeYaw)];
     const spin = action === 'spin',
       conduct = action === 'conductOpen' || action === 'conductClose';
     const pull = action === 'pullOpen' || action === 'pullClose',
@@ -1193,16 +1219,26 @@ function createHumanRenderer(gl) {
       swing = gait * cos(phase);
     // One half-cycle covers PI / 6.55 metres on the navigation clock.
     const length = (gait * PI) / (2 * 6.55);
-    const drop = 0.028 * gait * sin(phase) ** 2 + 0.012 * shuffle * (1 + cos(u * 74));
-    const hipYaw = -0.111 * legs,
-      sway = -0.022 * swing + 0.012 * sin(0.98 * t) * (1 - gait);
+    const drop =
+      0.028 * gait * sin(phase) ** 2 +
+      0.012 * shuffle * (1 + cos(u * 74)) +
+      0.018 * moveActive * sin(stepCycle) ** 2;
+    const hipYaw = -0.111 * legs - 0.06 * moveActive * sin(stepCycle) + bodyYaw,
+      sway = -0.022 * swing + 0.012 * sin(0.98 * t) * (1 - gait) - 0.016 * moveActive * cos(stepCycle);
     const pelvis = [
       -0.089 * squat - 0.038 * load,
       sway * (1 - squat),
       0.759 - drop - 0.472 * squat - 0.099 * load,
     ];
-    let hip = mix(pelvis, add(seat, [lounge ? 0.045 : 0, 0, 0.096]), sit);
-    hip = mix(hip, add(seat, [0.022, 0, 0.122]), lie);
+    let hip = pelvis;
+    if (chair) {
+      hip = mix(pelvis, [preSeat[0], preSeat[1], pelvis[2]], stepIn);
+      hip = mix(hip, add(seat, [lounge ? 0.045 : 0, 0, 0.096]), sit);
+    } else if (sleep) {
+      hip = mix(pelvis, [edgeStand[0], edgeStand[1], pelvis[2]], bedStep);
+      hip = mix(hip, edgeHip, bedSit);
+      hip = mix(hip, add(seat, [0.022, 0, 0.122]), bedPivot);
+    }
     // Keep the planted feet under the mass when bending over a low control.
     const twist =
       0.112 * legs +
@@ -1220,19 +1256,23 @@ function createHumanRenderer(gl) {
       0.946 * squat;
     if (switchTask)
       lean += touch * clamp((reach[0] - 0.44) * 1.22 + (0.98 - reach[2]) * 0.45, -0.035, 0.42);
-    lean += 0.32 * sin(PI * sit) + (lounge ? -0.19 : 0.123) * sit - 0.046 * carry;
+    lean +=
+      0.3 * sin(PI * sit) +
+      0.22 * sin(PI * bedSit) * (1 - bedPivot) +
+      (lounge ? -0.19 : 0.123) * sit -
+      0.046 * carry;
     lean = lerp(lean, -1.47 + 0.005 * breathe, lie);
     const roll = -0.033 * swing + 0.016 * sin(t * 0.94) * (1 - gait) + shuffle * 0.047;
-    const trunk = frame(hip, twist * (1 - lie), lean, roll);
+    const trunk = frame(hip, bodyYaw + twist * (1 - lie), lean, roll);
     const waist = frame(
       hip,
-      lerp(hipYaw, twist, 0.45) * (1 - lie),
+      bodyYaw + lerp(-0.111 * legs, twist, 0.45) * (1 - lie),
       lean * 0.87 - 0.19 * lie,
       roll * 0.5,
     );
     const hem = frame(hip, hipYaw, lean * 0.44 - 0.91 * lie, roll * 0.31);
     // Raise just the front edge of the jacket over the thighs.
-    const gather = 0.067 * sit + 0.059 * squat;
+    const gather = 0.067 * max(sit, bedSit * (1 - lie)) + 0.059 * squat;
     hem[0] = add(hip, hem[3], gather);
     hem[1] = mul(hem[1], 1 + 0.075 * shuffle + 0.104 * gait + 0.07 * load);
     hem[1] = add(hem[1], hem[3], gather * 5);
@@ -1281,7 +1321,7 @@ function createHumanRenderer(gl) {
     pitch = clamp(pitch, lean - 0.49, lean + 0.65);
     const pivot = [0.004, 0, 0.562];
     const center = point(upperFrame, pivot);
-    const gaze = frame(center, yaw, pitch, tilt);
+    const gaze = frame(center, bodyYaw + yaw, pitch, tilt);
     put(3, at(gaze, sub(center, vector(gaze, pivot))));
     const head = at(gaze, point(gaze, [0.013, 0, 0.124]));
     put(null, head);
@@ -1325,22 +1365,52 @@ function createHumanRenderer(gl) {
       const onFloor = add(seat, [forward + d * 0.024, d * (lounge ? 0.161 : 0.114), 0]);
       const hang = clamp((seat[2] - 0.399) / 0.194);
       onFloor[2] = max(0.076 + 0.041 * hang, seat[2] - 0.372);
-      ankle = mix(ankle, onFloor, sit);
-      ankle = mix(ankle, add(seat, [0.698 - d * 0.017, d * 0.133, 0.087]), lie);
-      const pole = [1 - 0.97 * lie, d * (0.094 + 0.36 * squat + 0.071 * sit), 0.15 * sit + lie];
+      const liftStep = moveActive * max(0, sin(stepCycle + i * PI)) * 0.055;
+      let legPitch = anklePitch;
+      if (chair) {
+        const standAtSeat = [onFloor[0], onFloor[1], 0.076];
+        const steppedAnkle = mix(ankle, standAtSeat, stepIn);
+        steppedAnkle[2] += liftStep;
+        ankle = mix(steppedAnkle, onFloor, sit);
+        legPitch = anklePitch + sit * hang * (0.285 + d * 0.029);
+      } else if (sleep) {
+        // Keep both feet strictly on the clear floor outside the bed/sofa while sitting on edge,
+        // then lift sequentially high OVER the mattress/sofa edge while pivoting 90 deg.
+        const edgeFoot = [
+          edgeStandL[0] + edgeLeft[0] * d * 0.115,
+          edgeStandL[1] + edgeLeft[1] * d * 0.115,
+          lerp(0.076, max(0.076, edgeSeatL[2] - 0.54), bedSit),
+        ];
+        const steppedAnkle = mix(ankle, edgeFoot, bedStep);
+        steppedAnkle[2] += liftStep;
+        const legSwing = i === 0 ? ramp(0.48, 0.86, w) : ramp(0.56, 0.94, w);
+        const bedAnkle = add(seat, [0.698 - d * 0.017, d * 0.133, 0.087]);
+        ankle = mix(steppedAnkle, bedAnkle, legSwing);
+        const clearLift = max(0, seat[2] + 0.22 - ankle[2]);
+        ankle[2] += (0.14 + clearLift * 0.85) * sin(PI * legSwing);
+        legPitch = lerp(anklePitch, -1.31, legSwing);
+      }
+      const seatBend = max(sit, bedSit * (1 - lie));
+      const pFwd = 1 - 0.97 * lie;
+      const pSide = d * (0.094 + 0.36 * squat + 0.071 * seatBend);
+      const pole = [
+        bodyFwd[0] * pFwd + bodyLeft[0] * pSide,
+        bodyFwd[1] * pFwd + bodyLeft[1] * pSide,
+        0.15 * seatBend + lie,
+      ];
       limb(leg(i), start, ankle, pole, thigh, calf, 1);
       const foot = frame(
         ankle,
-        d * (0.112 + 0.14 * squat + 0.11 * sit),
-        lerp(anklePitch + sit * hang * (0.285 + d * 0.029), -1.31, lie),
+        bodyYaw + d * (0.112 + 0.14 * squat + 0.11 * seatBend),
+        legPitch,
         -0.29 * d * lie,
       );
       put(leg(i) + 3, foot);
       for (let k = 0; k < 2; k++)
         soles.set(point(root, point(foot, [k ? 0.116 : -0.008, 0, -0.076])), 6 * i + 3 * k);
     }
-    seated = max(sit, lie);
-    put(floorBone, frame([hip[0] + 0.12 + 0.126 * sit, hip[1], 0.004]));
+    seated = max(sit, bedSit, lie);
+    put(floorBone, frame([hip[0] + 0.12 + 0.126 * max(sit, bedSit), hip[1], 0.004]));
     put(seatBone, [
       [seat[0] + 0.07 * sit, seat[1], seat[2] + 0.005],
       mul(X, 0.47 + 0.58 * lie),
@@ -1351,22 +1421,28 @@ function createHumanRenderer(gl) {
     // A grip is defined at the object or fingertip, not the wrist. Back out
     // the wrist from its contact frame before solving the arm chain.
     const hands = [];
+    const bodyRot = frame(zero, bodyYaw);
     for (let i = 0; i < 2; i++) {
       const d = i * 2 - 1;
       const shoulder = torso(0.001, d * 0.176, 0.413 + 0.008 * d * swing);
       const pendulum = -d * legs,
         angle = 0.119 + 0.46 * pendulum + 0.026 * sin(t * 1.21 + d);
-      const wrist = add(shoulder, [
-        0.451 * sin(angle),
-        d * (0.054 + 0.022 * gait),
-        -0.463 * cos(angle),
-      ]);
+      const wrist = add(
+        shoulder,
+        vector(bodyRot, [0.451 * sin(angle), d * (0.054 + 0.022 * gait), -0.463 * cos(angle)]),
+      );
       const palm = orient(
         wrist,
-        [sin(angle + 0.03), -0.035 * d, -cos(angle + 0.03)],
-        [0.18, d, 0.07],
+        vector(bodyRot, [sin(angle + 0.03), -0.035 * d, -cos(angle + 0.03)]),
+        vector(bodyRot, [0.18, d, 0.07]),
       );
-      hands.push({ shoulder, palm, curl: 0.33, index: 0.23, pole: [-0.91, 0.47 * d, -0.66] });
+      hands.push({
+        shoulder,
+        palm,
+        curl: 0.33,
+        index: 0.23,
+        pole: vector(bodyRot, [-0.91, 0.47 * d, -0.66]),
+      });
     }
     function hand(
       d,
@@ -1405,22 +1481,40 @@ function createHumanRenderer(gl) {
         const palm = add(hip, [0.278, d * 0.119, 0.119 + 0.008 * sin(age * 1.67 + d)]);
         hand(d, sit, palm, [1, -d * 0.21, -0.14], Z, 0.29, 0.21, undefined, [-0.77, d * 0.31, -1]);
       }
-      if (lie) {
-        const near = d === side && action !== 'sofa';
-        const palm = near
-          ? add(seat, [-0.505, d * 0.217, 0.172])
-          : torso(0.155, d * 0.045, 0.221 + 0.052 * d);
-        hand(
-          d,
-          lie,
-          palm,
-          near ? [-1, -d * 0.16, 0.19] : [-0.1, -d, 0.03],
-          Z,
-          0.39,
-          0.26,
-          undefined,
-          near ? [0, d, -0.7] : [0.85, d * 0.52, -0.59],
-        );
+      if (bedSit || lie) {
+        // Rest/brace hands gently on mattress edge beside hips while sitting & pivoting, never behind back.
+        const brace = bedSit * (1 - lie);
+        if (brace > 0.01) {
+          const support = point(pelvisFrame, [0.06, d * 0.22, -0.04]);
+          hand(
+            d,
+            brace * 0.85,
+            support,
+            vector(bodyRot, [0.65, d * 0.18, -0.75]),
+            Z,
+            0.16,
+            0.12,
+            undefined,
+            vector(bodyRot, [-0.7, d * 0.45, -0.5]),
+          );
+        }
+        if (lie) {
+          const near = d === side && action !== 'sofa';
+          const palm = near
+            ? add(seat, [-0.505, d * 0.217, 0.172])
+            : torso(0.155, d * 0.045, 0.221 + 0.052 * d);
+          hand(
+            d,
+            lie,
+            palm,
+            near ? [-1, -d * 0.16, 0.19] : [-0.1, -d, 0.03],
+            Z,
+            0.39,
+            0.26,
+            undefined,
+            near ? [0, d, -0.7] : [0.85, d * 0.52, -0.59],
+          );
+        }
       }
       if (spin) {
         // The anchor is the paw base. In cat-render the belly bottom is
@@ -1531,10 +1625,10 @@ function createHumanRenderer(gl) {
       case 'tv': {
         const lift = 0.5 + 0.5 * sin(1.41 * age);
         const p = add(hip, [0.307, side * 0.131, 0.171 + 0.069 * lift]);
-        object(frame(p, -side * 0.14, -0.16 * lift));
+        object(frame(p, -side * 0.14, -0.16 * lift), sitSettle);
         hand(
           side,
-          w,
+          sitSettle,
           add(p, X, -0.022),
           [1, -side * 0.14, 0.11],
           [0, side, -0.56],
@@ -1578,7 +1672,7 @@ function createHumanRenderer(gl) {
               d * 0.105 + 0.018 * wave,
               0.039 + 0.008 * tap,
             ]);
-          hand(d, w, p, [1, -d * 0.29, -0.24], Z, 0.38 - 0.16 * tap, 0.39 + 0.29 * tap, undefined, [
+          hand(d, sitSettle, p, [1, -d * 0.29, -0.24], Z, 0.38 - 0.16 * tap, 0.39 + 0.29 * tap, undefined, [
             -0.51,
             d * 0.27,
             -1,
@@ -1588,10 +1682,10 @@ function createHumanRenderer(gl) {
       }
       case 'eat': {
         const bowl = add(hip, [0.292, -side * 0.073, 0.391 + 0.009 * wave + 0.012 * bite]);
-        object(frame(bowl), w > .79 ? 1 : 0);
+        object(frame(bowl), sitSettle > .79 ? 1 : 0);
         hand(
           -side,
-          ramp(0,.79,w),
+          ramp(0,.79,sitSettle),
           add(bowl, [-.005, -side * .027, -.069]),
           [.69, side * .73, -.07],
           [0, -side * .08, -1],
@@ -1609,7 +1703,7 @@ function createHumanRenderer(gl) {
         const gripFrame = at(stick,hold);
         put(prop+1,gripFrame);
         const wrist=point(gripFrame,[-.044,-side*.074,.027]);
-        hand(side, ramp(0,.79,w), wrist, [1,-side*.5,.23], Z,.65,.38,zero,[-.2,side*.62,-1]);
+        hand(side, ramp(0,.79,sitSettle), wrist, [1,-side*.5,.23], Z,.65,.38,zero,[-.2,side*.62,-1]);
         if(activeProp) pinch=side===1?1:0;
         break;
       }
@@ -1691,8 +1785,77 @@ function createHumanRenderer(gl) {
     }
   }
 
-  function draw(optics, mode, houseProgram) {
-    if (!root) return;
+  function capture(appearance = null) {
+    if (!root) return null;
+    const scale = Number.isFinite(appearance?.scale) ? appearance.scale : 1;
+    const widthScale = Number.isFinite(appearance?.widthScale) ? appearance.widthScale : 1;
+    const headScale = Number.isFinite(appearance?.headScale) ? appearance.headScale : 1;
+    const hMul = scale * headScale;
+    const origin = [root[0][0], root[0][1], root[0][2]];
+    const hm = new Float32Array(headMatrix);
+    if (hMul !== 1) {
+      for (let i = 0; i < 12; i++) hm[i] *= hMul;
+    }
+    if (scale !== 1 || widthScale !== 1) {
+      hm[12] = origin[0] + (hm[12] - origin[0]) * scale * widthScale;
+      hm[13] = origin[1] + (hm[13] - origin[1]) * scale * widthScale;
+      hm[14] = origin[2] + (hm[14] - origin[2]) * scale;
+    }
+    const ch = new Float32Array([
+      origin[0] + (chest[0] - origin[0]) * scale * widthScale,
+      origin[1] + (chest[1] - origin[1]) * scale * widthScale,
+      origin[2] + (chest[2] - origin[2]) * scale,
+    ]);
+    return {
+      palette: new Float32Array(palette),
+      headMatrix: hm,
+      soles: new Float32Array(soles),
+      chest: ch,
+      info: {
+        ...info,
+        glasses: appearance?.glasses === false ? false : info.glasses,
+        hairDark: appearance?.hairDark || null,
+        hairLight: appearance?.hairLight || null,
+        hairStyle: appearance?.hairStyle || 'parted',
+        skinTint: appearance?.skinTint || [1.015, 0.799, 0.685],
+        jawWidth: appearance?.jawWidth ?? 0.91,
+        fem: appearance?.fem ?? 0,
+        childFactor: appearance?.childFactor ?? 0,
+        elderFactor: appearance?.elderFactor ?? 0,
+      },
+      pinch,
+      activeProp,
+      seated,
+      floorZ,
+      bodyOrigin: origin,
+      bodyScale: scale,
+      bodyWidth: widthScale,
+      clothTint: appearance?.cloth || [1.0, 0.957, 0.863],
+      trimTint: appearance?.trim || [0.53, 0.135, 0.223],
+      skinTint: appearance?.skinTint || [1.015, 0.799, 0.685],
+      head: [hm[12], hm[13], hm[14]],
+    };
+  }
+
+  function draw(optics, mode, houseProgram, snap = null) {
+    if (!snap && !root) return;
+    const cur = snap || {
+      palette,
+      headMatrix,
+      soles,
+      chest,
+      info,
+      pinch,
+      activeProp,
+      seated,
+      floorZ,
+      bodyOrigin: root[0],
+      bodyScale: 1,
+      bodyWidth: 1,
+      clothTint: [1.0, 0.957, 0.863],
+      trimTint: [0.53, 0.135, 0.223],
+      skinTint: [1.015, 0.799, 0.685],
+    };
     if (!headRenderer && typeof createResidentHead === 'function')
       headRenderer = createResidentHead(gl);
     const batch = (name) => {
@@ -1703,33 +1866,39 @@ function createHumanRenderer(gl) {
     gl.bindVertexArray(vao);
     gl.disable(gl.CULL_FACE);
     gl.depthRange(0, 1);
-    gl.uniformMatrix4fv(loc.bones, false, palette);
+    gl.uniformMatrix4fv(loc.bones, false, cur.palette);
     gl.uniform3fv(loc.origin, optics.origin);
+    gl.uniform3fv(loc.bodyOrigin, cur.bodyOrigin);
+    gl.uniform1f(loc.bodyScale, cur.bodyScale);
+    gl.uniform1f(loc.bodyWidth, cur.bodyWidth ?? 1);
+    gl.uniform3fv(loc.clothTint, cur.clothTint);
+    gl.uniform3fv(loc.trimTint, cur.trimTint);
+    gl.uniform3fv(loc.skinTint, cur.skinTint || [1.015, 0.799, 0.685]);
     gl.uniform3fv(loc.rightV, optics.right);
     gl.uniform3fv(loc.upV, optics.up);
     gl.uniform3fv(loc.eyeV, optics.eye);
     gl.uniform2fv(loc.shift, optics.shift);
     gl.uniform1i(loc.indoors, optics.inside);
     gl.uniform1f(loc.mirror, mode);
-    gl.uniform1f(loc.lightLevel, info.light);
-    gl.uniform1f(loc.floorZ, floorZ);
-    gl.uniform1f(loc.seated, seated);
-    gl.uniform3fv(loc.soles, soles);
-    gl.uniform3fv(loc.chest, chest);
-    gl.uniform3fv(loc.face, headMatrix, 12, 3);
+    gl.uniform1f(loc.lightLevel, cur.info.light);
+    gl.uniform1f(loc.floorZ, cur.floorZ);
+    gl.uniform1f(loc.seated, cur.seated);
+    gl.uniform3fv(loc.soles, cur.soles);
+    gl.uniform3fv(loc.chest, cur.chest);
+    gl.uniform3fv(loc.face, cur.headMatrix, 12, 3);
     if (mode === 1) {
       gl.enable(gl.BLEND);
       gl.depthMask(false);
       batch('floor');
-      if (seated > 0) batch('seat');
+      if (cur.seated > 0) batch('seat');
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
     batch('body');
-    for(let i=0;i<2;i++) batch((i===pinch?'pinch':'hand')+i);
-    if (activeProp) batch(activeProp);
+    for(let i=0;i<2;i++) batch((i===cur.pinch?'pinch':'hand')+i);
+    if (cur.activeProp) batch(cur.activeProp);
     try {
-      if (headRenderer) headRenderer.draw(optics, mode, headMatrix, info);
+      if (headRenderer) headRenderer.draw(optics, mode, cur.headMatrix, cur.info);
     } finally {
       // orbit.pass() continues with the house's transparent groups. Leave its
       // winding, textures, mirror FBO and premultiplied blend function intact.
@@ -1743,6 +1912,7 @@ function createHumanRenderer(gl) {
   context();
   return {
     pose,
+    capture,
     draw,
     context,
     get head() {

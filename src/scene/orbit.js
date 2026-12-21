@@ -372,12 +372,93 @@ const orbitReady = (async function () {
     if (!raf && !lost) raf = requestAnimationFrame(tick);
   };
   const drapes = createCurtains(gl, wake);
-  const kitty = createCancan(gl, model, wake, interrupt);
-  const places=createHumanNav(model);
-  const taskKitty = new Proxy(kitty, {
+  const sharedCatClearance = catClearance(model);
+  const places = createHumanNav(model);
+  const stationOccupancy = new Map();
+  const perchOccupancy = new Map();
+  let residentPool = [];
+  let petPool = [];
+  let selectedResidentId = null;
+  let selectedPetId = null;
+
+  const primaryResident = () => residentPool.find((r) => r.profile.primary) || residentPool[0] || null;
+  const activeResident = () => residentPool.find((r) => r.id === selectedResidentId) || primaryResident();
+  const focusedPetEntry = () => petPool.find((p) => p.pet.focus) || null;
+  const activePetEntry = () => focusedPetEntry() || petPool.find((p) => p.id === selectedPetId) || petPool[0] || null;
+
+  const kittyHub = {
+    get focus() {
+      return !!focusedPetEntry();
+    },
+    get moving() {
+      return petPool.some((p) => p.pet.moving);
+    },
+    get busy() {
+      return !!petPool[0]?.pet.busy;
+    },
+    get ready() {
+      return !!petPool[0]?.pet.ready;
+    },
+    get position() {
+      return petPool[0]?.pet.position || null;
+    },
+    positions() {
+      return petPool
+        .filter((p) => !p.pet.busy)
+        .map((p) => {
+          const pos = p.pet.position;
+          return pos ? { ...pos, name: p.profile.name } : null;
+        })
+        .filter(Boolean);
+    },
+    get info() {
+      const p = activePetEntry();
+      return p ? p.pet.info : null;
+    },
+    lens(w2, h2) {
+      const f = focusedPetEntry();
+      return f ? f.pet.lens(w2, h2) : null;
+    },
+    leave() {
+      for (const p of petPool) p.pet.leave();
+    },
+    visit(id) {
+      const target = (id && petPool.find((p) => p.id === id)) || activePetEntry();
+      if (!target) return;
+      for (const p of petPool) if (p !== target && p.pet.focus) p.pet.leave();
+      selectedPetId = target.id;
+      target.pet.visit();
+      syncHudCards();
+    },
+    drag(dx, dy, scale) {
+      focusedPetEntry()?.pet.drag(dx, dy, scale);
+    },
+    hitEntry(x, y, pad = 0) {
+      return petPool.find((p) => p.pet.hit(x, y, pad)) || null;
+    },
+    summon(...args) {
+      const p = petPool[0]?.pet;
+      return p ? p.summon(...args) : false;
+    },
+    cooperate(...args) {
+      const p = petPool[0]?.pet;
+      return p ? p.cooperate(...args) : false;
+    },
+    release() {
+      for (const p of petPool) p.pet.release();
+    },
+    avoid(x, y, next) {
+      for (const p of petPool) if (!p.pet.busy) p.pet.avoid(x, y, next);
+    },
+    restore() {
+      for (const p of petPool) p.pet.restore();
+    },
+    context() {
+      for (const p of petPool) p.pet.context();
+    },
+  };
+  const taskKitty = new Proxy(kittyHub, {
     get(target, key) {
-      // A device task must not close an explicitly opened cat close-up. Let the
-      // person complete it solo rather than handing off or reframing the cat.
       if (target.focus) {
         if (key === 'leave' || key === 'release') return () => {};
         if (key === 'summon') return () => true;
@@ -388,10 +469,326 @@ const orbitReady = (async function () {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const life=createResidentLife(places,taskKitty,drapes,residentUI,()=>residentQueue);
-  const tracking=createResidentView(scene, model,life,kitty,residentUI,wake);
-  let human=createHumanRenderer(gl), props=createResidentProps(gl,places.stations);
-  gl.bindVertexArray(null);gl.useProgram(loc.program);
+
+  const residentSpawns = ['home', 'eat', 'sleep', 'computer', 'drink'];
+  const petSpawns = [
+    { x: 6.86, y: 3.5, angle: Math.PI / 2 },
+    { x: 6.78, y: 5.75, angle: -Math.PI / 2 },
+    { x: 4.3, y: 4.5, angle: 0 },
+    { x: 2.38, y: 5.72, angle: 0 },
+  ];
+  function pickResidentSpawn(existing) {
+    const free = residentSpawns.filter((k) => !stationOccupancy.has(k));
+    const pool = free.length ? free : residentSpawns;
+    if (!existing.length) return pool[0];
+    let best = pool[0],
+      bestDist = -1;
+    for (const k of pool) {
+      const st = places.stations[k] || places.stations.home;
+      const d = Math.min(...existing.map((r) => Math.hypot(r.life.s.x - st.x, r.life.s.y - st.y)));
+      if (d > bestDist) {
+        bestDist = d;
+        best = k;
+      }
+    }
+    return best;
+  }
+  function pickPetSpawn(existing) {
+    if (!existing.length) return null;
+    let best = petSpawns[0],
+      bestDist = -1;
+    for (const pt of petSpawns) {
+      const d = Math.min(...existing.map((p) => Math.hypot(p.pet.position.x - pt.x, p.pet.position.y - pt.y)));
+      if (d > bestDist) {
+        bestDist = d;
+        best = pt;
+      }
+    }
+    return best;
+  }
+
+  const sharedPetMark = $('#catMark');
+  if (sharedPetMark && !sharedPetMark.innerHTML) {
+    sharedPetMark.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 15.5c-2 3 .25 5.3 3 4.6 2.8-.8 4.2-.8 7.2 0 3 .75 5-1.72 3-4.6l-3.4-4.2c-1.7-2-4.7-2-6.4 0z"/><ellipse cx="4" cy="9" rx="1.8" ry="2.4"/><ellipse cx="9.3" cy="5.3" rx="1.8" ry="2.5"/><ellipse cx="15.1" cy="5.3" rx="1.8" ry="2.5"/><ellipse cx="20.2" cy="9.2" rx="1.8" ry="2.4"/></svg>';
+  }
+  let sharedPetDream = $('#dream');
+  if (!sharedPetDream && $('#catUI')) {
+    sharedPetDream = document.createElement('span');
+    sharedPetDream.id = 'dream';
+    sharedPetDream.hidden = true;
+    sharedPetDream.setAttribute('aria-hidden', 'true');
+    sharedPetDream.innerHTML = '<i>z</i><i>z</i><i>Z</i>';
+    $('#catUI').appendChild(sharedPetDream);
+  }
+  const petOverlay = { mark: sharedPetMark, dream: sharedPetDream };
+
+  const tracking = createResidentView(scene, model, null, kittyHub, residentUI, wake);
+  let human = createHumanRenderer(gl),
+    props = createResidentProps(gl, places.stations),
+    festivalDecor = typeof createFestivalDecor === 'function' ? createFestivalDecor(gl) : null;
+
+  const hudEsc = (s) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function renderPetAvatarHtml(profile) {
+    if (profile.species === 'cat' && profile.coat === 'bluewhite' && typeof CAT_PHOTO !== 'undefined') {
+      return `<img alt="" src="${CAT_PHOTO}">`;
+    }
+    const coats = profile.species === 'dog' ? DOG_COATS : CAT_COATS;
+    const swatch = coats?.[profile.coat]?.swatch || '#d98f45';
+    const svg =
+      profile.species === 'dog'
+        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4l3 4h8l3-4 1.5 5.5c.8 1.5 1.5 3.3 1.5 5 0 4-3.8 6.5-10 6.5S2 18.5 2 14.5c0-1.7.7-3.5 1.5-5L5 4zm4.5 9a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm5 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm-2.5 2.5c-1.1 0-2 .6-2 1.3 0 .8.9 1.5 2 1.5s2-.7 2-1.5c0-.7-.9-1.3-2-1.3z"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l3.5 4.5h7L19 3l1 7c1 1.4 1.5 3 1.5 4.8C21.5 18.6 17.5 21 12 21S2.5 18.6 2.5 14.8c0-1.8.5-3.4 1.5-4.8L5 3zm4.2 10a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm5.6 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/></svg>';
+    return `<span class="catAvatarBadge" aria-hidden="true" style="background:${swatch}">${svg}</span>`;
+  }
+
+  function renderResidentAvatarHtml(profile) {
+    const outfitSwatch =
+      typeof RESIDENT_OUTFITS !== 'undefined' ? RESIDENT_OUTFITS[profile.outfit]?.swatch || '#f5e6c8' : '#f5e6c8';
+    const isClassicDefault =
+      profile.id === 'res-default' &&
+      profile.outfit === 'cream' &&
+      profile.hair === 'black' &&
+      profile.hairStyle === 'parted' &&
+      profile.gender === 'male' &&
+      typeof RESIDENT_PHOTO !== 'undefined';
+    if (isClassicDefault) {
+      return `<img class="residentPortrait" width="34" height="34" alt="" src="${RESIDENT_PHOTO}" style="border-color:${outfitSwatch}">`;
+    }
+    const hairSwatch =
+      typeof RESIDENT_HAIRS !== 'undefined' ? RESIDENT_HAIRS[profile.hair]?.swatch || '#1e1c22' : '#1e1c22';
+    const skinSwatch =
+      typeof RESIDENT_SKINS !== 'undefined' ? RESIDENT_SKINS[profile.skin]?.swatch || '#edc0a3' : '#edc0a3';
+    const isLong = profile.hairStyle === 'long' || profile.hairStyle === 'bob';
+    const hasBun = profile.hairStyle === 'bun';
+    const hasTail = profile.hairStyle === 'ponytail';
+    return `<span class="residentPortrait residentSvgAvatar" aria-hidden="true" style="border-color:${outfitSwatch};background:linear-gradient(155deg,${outfitSwatch}44,#242038)">
+      <svg viewBox="0 0 36 36">
+        ${isLong ? `<path d="M9 17c0-7 4-11 9-11s9 4 9 11v12H9z" fill="${hairSwatch}"/>` : ''}
+        ${hasBun ? `<circle cx="18" cy="6.2" r="4.2" fill="${hairSwatch}"/>` : ''}
+        ${hasTail ? `<path d="M25 12c3.5 1 5 5.5 3.5 11.5-2-1.5-3.5-4-4-7.5z" fill="${hairSwatch}"/>` : ''}
+        <path d="M7 36c1-6.5 5-9.5 11-9.5s10 3 11 9.5z" fill="${outfitSwatch}"/>
+        <circle cx="18" cy="17.5" r="7.5" fill="${skinSwatch}"/>
+        <path d="M10.2 16.2c.4-5.4 3.6-8.4 7.8-8.4s7.4 3 7.8 8.4c-1.8-2.6-4.5-3.4-7.8-3.2-3.3-.2-6 .6-7.8 3.2z" fill="${hairSwatch}"/>
+        ${profile.glasses ? '<g fill="none" stroke="#3c3348" stroke-width="1.2"><circle cx="14.7" cy="18" r="2.2"/><circle cx="21.3" cy="18" r="2.2"/><path d="M16.9 18h2.2"/></g>' : ''}
+      </svg>
+    </span>`;
+  }
+
+  function syncHudCards() {
+    const petListEl = $('#petHudList');
+    const resListEl = $('#residentHudList');
+    const rosterHud = $('#rosterHud');
+    const catUi = $('#catUI');
+    if (catUi) catUi.hidden = !petPool.length;
+    if (!petPool.length) {
+      if (sharedPetMark) sharedPetMark.hidden = true;
+      if (sharedPetDream) sharedPetDream.hidden = true;
+    }
+    if (petListEl) {
+      petListEl.innerHTML = petPool
+        .map((p, idx) => {
+          const speciesText = p.profile.species === 'dog' ? '犬' : '猫';
+          const focused = !!p.pet.focus;
+          return `<button type="button" ${idx === 0 ? 'id="catFind"' : ''} class="petPill" data-pet-id="${hudEsc(p.id)}" aria-expanded="${focused}" aria-label="找${hudEsc(p.profile.name)}，和它玩" title="找${hudEsc(p.profile.name)}">${renderPetAvatarHtml(p.profile)}<span><span class="catHead"><b ${idx === 0 ? 'id="catName"' : ''}>${hudEsc(p.profile.name)}</b><em class="catSpeciesBadge" ${idx === 0 ? 'id="catSpeciesBadge"' : ''}>${speciesText}</em></span><small class="petStatus" ${idx === 0 ? 'id="catStatus"' : ''}>${hudEsc(p.pet.statusText || '客厅')}</small></span></button>`;
+        })
+        .join('');
+      petListEl.querySelectorAll('.petPill').forEach((btn) => {
+        const entry = petPool.find((p) => p.id === btn.dataset.petId);
+        if (!entry) return;
+        entry.hudBtn = btn;
+        entry.hudStatus = btn.querySelector('.petStatus');
+        btn.onclick = () => {
+          if (entry.pet.focus) entry.pet.leave();
+          else kittyHub.visit(entry.id);
+        };
+      });
+    }
+    if (resListEl) {
+      const tracked = tracking.active;
+      const curAct = activeResident();
+      resListEl.innerHTML = residentPool
+        .map((r, idx) => {
+          const isTracked = tracked && curAct?.id === r.id;
+          const locateText = isTracked ? '返回' : r.profile.name === '我' ? '找我' : '跟拍';
+          const s = r.life.s;
+          return `<button type="button" ${idx === 0 ? 'id="residentFind"' : ''} class="residentPill" data-res-id="${hudEsc(r.id)}" aria-pressed="${isTracked}" title="${isTracked ? '退出跟拍' : `找${hudEsc(r.profile.name)}`}" aria-label="${isTracked ? '退出跟拍' : `找${hudEsc(r.profile.name)}`}">${renderResidentAvatarHtml(r.profile)}<span class="residentInfo"><span><b ${idx === 0 ? 'id="residentName"' : ''}>${hudEsc(r.profile.name)}</b><small class="resRoom" ${idx === 0 ? 'id="residentRoom"' : ''}>${hudEsc(s.room || '')}</small><em class="resQueue" ${idx === 0 ? 'id="residentQueue"' : ''} hidden></em></span><small class="resStatus" ${idx === 0 ? 'id="residentStatus"' : ''} aria-live="polite">${hudEsc(s.status || '')}</small></span><span class="residentLocate">${icon('LocateFixed')}<span>${locateText}</span></span></button>`;
+        })
+        .join('');
+      resListEl.querySelectorAll('.residentPill').forEach((btn) => {
+        const entry = residentPool.find((r) => r.id === btn.dataset.resId);
+        if (!entry) return;
+        entry.hudBtn = btn;
+        entry.hudRoom = btn.querySelector('.resRoom');
+        entry.hudStatus = btn.querySelector('.resStatus');
+        entry.hudQueue = btn.querySelector('.resQueue');
+        entry.hudLocate = btn.querySelector('.residentLocate span');
+        btn.onclick = () => {
+          if (tracking.active && activeResident()?.id === entry.id) {
+            tracking.dismiss();
+          } else {
+            selectedResidentId = entry.id;
+            tracking.focusOn(entry.life);
+          }
+          syncHudLiveState();
+        };
+      });
+    }
+    if (rosterHud) rosterHud.hidden = !petPool.length && !residentPool.length;
+    const res = activeResident();
+    const pet = activePetEntry();
+    residentUI.setRosterHud?.({
+      residentCount: residentPool.length,
+      petCount: petPool.length,
+      activeResidentName: res?.profile.name || '',
+      activePetName: pet?.profile.name || '',
+    });
+    syncHudLiveState();
+  }
+
+  function syncHudLiveState() {
+    for (const p of petPool) {
+      const txt = p.pet.statusText || '';
+      if (p.hudStatus && p.hudStatus.textContent !== txt) p.hudStatus.textContent = txt;
+      if (p.hudBtn) {
+        const exp = String(!!p.pet.focus);
+        if (p.hudBtn.getAttribute('aria-expanded') !== exp) p.hudBtn.setAttribute('aria-expanded', exp);
+      }
+    }
+    const curAct = activeResident();
+    const isTracking = tracking.active || scene.classList.contains('withResident');
+    for (const r of residentPool) {
+      const s = r.life.s;
+      const count = r.profile.primary && typeof residentQueue !== 'undefined' ? residentQueue.jobs.length : 0;
+      const busy = r.life.busy || !!count;
+      const on = isTracking && curAct?.id === r.id;
+      if (r.hudRoom && r.hudRoom.textContent !== s.room) r.hudRoom.textContent = s.room;
+      if (r.hudStatus && r.hudStatus.textContent !== s.status) r.hudStatus.textContent = s.status;
+      if (r.hudQueue) {
+        const qText = count ? `队列 ${count}` : '';
+        if (r.hudQueue.hidden !== !count) r.hudQueue.hidden = !count;
+        if (r.hudQueue.textContent !== qText) r.hudQueue.textContent = qText;
+      }
+      if (r.hudBtn) {
+        r.hudBtn.classList.toggle('residentBusy', busy);
+        const pressed = String(on);
+        if (r.hudBtn.getAttribute('aria-pressed') !== pressed) {
+          r.hudBtn.setAttribute('aria-pressed', pressed);
+          const lbl = on ? '退出跟拍' : `找${r.profile.name}`;
+          r.hudBtn.title = lbl;
+          r.hudBtn.setAttribute('aria-label', lbl);
+        }
+      }
+      if (r.hudLocate) {
+        const locTxt = on ? '返回' : r.profile.name === '我' ? '找我' : '跟拍';
+        if (r.hudLocate.textContent !== locTxt) r.hudLocate.textContent = locTxt;
+      }
+    }
+  }
+
+  function syncRoster(data) {
+    const nextResidents = Array.isArray(data?.residents) ? data.residents : [];
+    const nextPets = Array.isArray(data?.pets) ? data.pets : [];
+
+    // Reconcile pets
+    const existingPets = new Map(petPool.map((p) => [p.id, p]));
+    const nextPetIds = new Set(nextPets.map((p) => p.id));
+    for (const [id, entry] of existingPets) {
+      if (!nextPetIds.has(id)) entry.pet.dispose();
+    }
+    const nextPetList = [];
+    for (let idx = 0; idx < nextPets.length; idx++) {
+      const profile = nextPets[idx];
+      const found = existingPets.get(profile.id);
+      if (found) {
+        found.profile = { ...profile };
+        found.pet.setProfile(profile);
+        nextPetList.push(found);
+        continue;
+      }
+      const pet = createCancan(gl, model, wake, interrupt, {
+        id: profile.id,
+        name: profile.name,
+        species: profile.species,
+        coat: profile.coat,
+        size: profile.size,
+        clearance: sharedCatClearance,
+        perchOccupancy,
+        spawn: idx === 0 && !existingPets.size && !nextPetList.length ? null : pickPetSpawn(nextPetList),
+        uiBound: false,
+      });
+      nextPetList.push({ id: profile.id, profile: { ...profile }, pet });
+    }
+    petPool = nextPetList;
+    if (!petPool.length) {
+      for (const r of residentPool) {
+        if (r.life.phase === 'call' || r.life.s.action === 'play') r.life.cancel();
+      }
+    }
+    if (!petPool.some((p) => p.id === selectedPetId)) selectedPetId = petPool[0]?.id || null;
+
+    // Reconcile residents
+    const existingRes = new Map(residentPool.map((r) => [r.id, r]));
+    const nextResIds = new Set(nextResidents.map((r) => r.id));
+    for (const [id, entry] of existingRes) {
+      if (!nextResIds.has(id)) {
+        if (selectedResidentId === id) tracking.dismiss();
+        entry.life.dispose();
+      }
+    }
+    const nextResList = [];
+    for (let idx = 0; idx < nextResidents.length; idx++) {
+      const profile = nextResidents[idx];
+      const found = existingRes.get(profile.id);
+      const appearance = typeof residentAppearance === 'function' ? residentAppearance(profile) : null;
+      if (found) {
+        found.profile = { ...profile };
+        found.appearance = appearance;
+        found.life.setProfile({ name: profile.name, primary: !!profile.primary, bedroom: profile.bedroom });
+        nextResList.push(found);
+        continue;
+      }
+      const lifeInst = createResidentLife(
+        places,
+        taskKitty,
+        drapes,
+        residentUI,
+        () => residentQueue,
+        Math.random,
+        {
+          id: profile.id,
+          name: profile.name,
+          primary: !!profile.primary,
+          bedroom: profile.bedroom || (idx === 0 ? 'master' : 'guest'),
+          occupancy: stationOccupancy,
+          spawnKey: pickResidentSpawn(nextResList),
+          getPetName: () => petPool[0]?.profile.name || '灿灿',
+          hasPet: () => petPool.length > 0,
+          reportUI: false,
+        },
+      );
+      nextResList.push({ id: profile.id, profile: { ...profile }, life: lifeInst, appearance, snap: null });
+    }
+    residentPool = nextResList;
+    if (!residentPool.some((r) => r.id === selectedResidentId)) {
+      selectedResidentId = primaryResident()?.id || null;
+    }
+    tracking.setTarget(activeResident()?.life || null);
+    syncHudCards();
+    if (typeof renderRoom === 'function') renderRoom();
+    wake();
+  }
+
+  const initRoster = typeof rosterStore !== 'undefined' ? rosterStore.state : {
+    residents: [{ id: 'res-default', name: '我', outfit: 'cream', hair: 'black', glasses: true, scale: 'normal', primary: true }],
+    pets: [{ id: 'pet-cancan', name: '灿灿', species: 'cat', coat: 'bluewhite', size: 'normal' }],
+  };
+  syncRoster(initRoster);
+  if (typeof rosterStore !== 'undefined') rosterStore.subscribe(syncRoster);
+  gl.bindVertexArray(null);
+  gl.useProgram(loc.program);
   let catLast = 0,
     catTimer = 0;
   const viewMotion = () => {
@@ -587,7 +984,7 @@ const orbitReady = (async function () {
     ][i];
     if (!shot) return;
     const [site, a, e, z] = shot;
-    const same = site === view && !kitty.focus;
+    const same = site === view && !kittyHub.focus;
     if (!same) selectSite(site);
     else interrupt();
     goal = { x: 0, y: 0, z, a: cam.a + wrap(a - cam.a), e };
@@ -623,10 +1020,18 @@ const orbitReady = (async function () {
   $('#ceiling').onclick = lookAtFixture;
   function render(now) {
     if (!w || !h) return;
-    human.pose(life.s);props.pose(life.s,lamp,day);
-    const follow=tracking.lens(w,h,human.head);
-    const overview=!!follow?.overview,siteId=overview?0:view;
-    const lens = overview?null:(kitty.lens(w, h) || follow),
+    const prim = primaryResident();
+    const actRes = activeResident();
+    for (const r of residentPool) {
+      human.pose(r.life.s);
+      r.snap = human.capture(r.appearance);
+    }
+    const propRes = residentPool.find((r) => r.life.s.action) || prim;
+    if (propRes) props.pose(propRes.life.s, lamp, day);
+    const follow = tracking.lens(w, h, actRes?.snap?.head || null);
+    const overview = !!follow?.overview,
+      siteId = overview ? 0 : view;
+    const lens = overview ? null : kittyHub.lens(w, h) || follow,
       indoors = !!(siteId || lens);
     const { z, x, y } = overview?home:cam,
       a = lens?.a ?? (overview?home.a:cam.a),
@@ -720,12 +1125,25 @@ const orbitReady = (async function () {
       w,
       h,
     };
-    kitty.pose(optics);
+    for (const p of petPool) p.pet.pose(optics);
     gl.useProgram(loc.program);
-    const residentState=life.s, power=residentState.weight;
-    const clearance=Math.min(1,power*2.55);
-    gl.uniform4f(loc.furniture,...['sofa','sleep','laundry','tv'].map(key=>key===residentState.action?clearance:0));
-    gl.uniform4f(loc.activity,...['tv','computer','laundry'].map(key=>key===residentState.action?power:0), residentState.t);
+    const furnVal = (key) => {
+      let best = 0;
+      for (const r of residentPool) {
+        if (key === 'sleep' && r.life.s.room !== '主卧') continue;
+        if (r.life.s.action === key) best = Math.max(best, Math.min(1, r.life.s.weight * 2.55));
+      }
+      return best;
+    };
+    const actVal = (key) => {
+      let best = 0;
+      for (const r of residentPool) {
+        if (r.life.s.action === key) best = Math.max(best, r.life.s.weight);
+      }
+      return best;
+    };
+    gl.uniform4f(loc.furniture, ...['sofa', 'sleep', 'laundry', 'tv'].map(furnVal));
+    gl.uniform4f(loc.activity, ...['tv', 'computer', 'laundry'].map(actVal), prim ? prim.life.s.t : now * 0.001);
     if (!indoors) gl.uniform1fv(loc.sectionZ, cap);
     gl.uniform3fv(loc.rightV, optics.right);
     gl.uniform3fv(loc.upV, optics.up);
@@ -755,9 +1173,10 @@ const orbitReady = (async function () {
       gl.uniform1f(loc.mirror, mode);
       gl.frontFace(reflect ? gl.CCW : gl.CW);
       for (let i = 0; i < alpha.length; i++) if (alpha[i] === 1) draw(i);
-      props.draw(optics,mode,loc.program);
-      human.draw(optics,mode,loc.program);
-      kitty.draw(optics, mode, loc.program);
+      if (propRes) props.draw(optics, mode, loc.program);
+      if (festivalDecor) festivalDecor.draw(optics, mode, loc.program, now * 0.001, day);
+      for (const r of residentPool) if (r.snap) human.draw(optics, mode, loc.program, r.snap);
+      for (const p of petPool) p.pet.draw(optics, mode, loc.program);
       if (!reflect) {
         gl.enable(gl.BLEND);
         gl.depthMask(false);
@@ -766,7 +1185,7 @@ const orbitReady = (async function () {
         gl.disable(gl.BLEND);
       }
     }
-    const wallMode = follow&&life.s.room==='卫生间' ? -2 : lens ? 0 : view === 6 ? -2 : [1, 3, 4, 5].includes(view) ? -3 : 0;
+    const wallMode = follow && actRes?.life.s.room === '卫生间' ? -2 : lens ? 0 : view === 6 ? -2 : [1, 3, 4, 5].includes(view) ? -3 : 0;
     gl.uniform1f(loc.wallMode, wallMode);
     if (indoors) {
       setReflection();
@@ -788,8 +1207,26 @@ const orbitReady = (async function () {
       gl.viewport(0, 0, cv.width, cv.height);
     }
     pass(1);
-    kitty.display(optics);
-    tracking.project(optics,human.head);
+    const actPet = activePetEntry();
+    if (actPet) {
+      actPet.pet.display(optics, petOverlay);
+    }
+    syncHudLiveState();
+    if (actRes) {
+      const s = actRes.life.s;
+      const count = actRes.profile.primary && typeof residentQueue !== 'undefined' ? residentQueue.jobs.length : 0;
+      residentUI.update({
+        room: s.room,
+        status: s.status,
+        queue: count,
+        bubble: s.bubble,
+        effect: s.effect || '',
+        busy: actRes.life.busy || !!count,
+      });
+    } else {
+      residentUI.update({ room: '', status: '', queue: 0, bubble: '', effect: '', busy: false });
+    }
+    tracking.project(optics, actRes?.snap?.head || null);
     if (lens||overview) return;
     function project([X, Y, Z]) {
       X -= ox;
@@ -914,17 +1351,22 @@ const orbitReady = (async function () {
     const simDt = catLast ? clamp((now-catLast)/1000,0,.14) : 0;
     const hour=Number.parseInt(outside?.time,10);
     const parts=Math.max(1,Math.ceil(simDt/.032));
-    for(let i=0;i<parts;i++){
-      if(!review&&!tour)life.advance(simDt/parts,day,lamp,drapes.amounts,Number.isFinite(hour)?hour:new Date().getHours());
-      if(!review&&!tour)kitty.advance(simDt/parts, day, lamp, drapes.amounts);
+    for (let i = 0; i < parts; i++) {
+      const subDt = simDt / parts;
+      const hr = Number.isFinite(hour) ? hour : new Date().getHours();
+      if (!review && !tour) {
+        for (const r of residentPool) r.life.advance(subDt, day, lamp, drapes.amounts, hr);
+        for (const p of petPool) p.pet.advance(subDt, day, lamp, drapes.amounts);
+      }
     }
-    if(life.busy || life.phase==='walking' || tracking.active)active=true;
+    if (residentPool.some((r) => r.life.busy || r.life.phase === 'walking') || tracking.active) active = true;
     catLast = now;
     render(now);
     if (active) wake();
     else {
       last = 0;
-      catTimer = setTimeout(wake, kitty.moving || life.phase!=='idle' ? (reduced ? 32 : 14) : 52);
+      const anyActive = kittyHub.moving || residentPool.some((r) => r.life.phase !== 'idle');
+      catTimer = setTimeout(wake, anyActive ? (reduced ? 32 : 14) : 52);
     }
   }
   function lighting(dev) {
@@ -960,7 +1402,7 @@ const orbitReady = (async function () {
   }
   function reset() {
     tracking.dismiss();
-    kitty.leave();
+    kittyHub.leave();
     interrupt();
     viewMotion();
     const original = view ? { a: views[view][2], e: views[view][3], z: 1, x: 0, y: 0 } : home;
@@ -978,7 +1420,7 @@ const orbitReady = (async function () {
   }
   button.onclick = () => {
     tracking.dismiss();
-    kitty.leave();
+    kittyHub.leave();
     const next = !spin;
     if (next) interrupt();
     setSpin(next);
@@ -1036,14 +1478,20 @@ const orbitReady = (async function () {
     pointers.set(e.pointerId, pt(e));
     startGesture(e);
     const b = scene.getBoundingClientRect();
-    gesture.cat =
-      e.button === 0 &&
-      !e.target.closest('button') &&
-      (!!e.target.closest('#catMark') ||
-        kitty.hit(e.clientX - b.left, e.clientY - b.top, e.pointerType === 'touch' ? 9 : 5));
+    const hitPet =
+      e.button === 0 && !e.target.closest('button')
+        ? e.target.closest('#catMark')
+          ? activePetEntry()
+          : kittyHub.hitEntry(e.clientX - b.left, e.clientY - b.top, e.pointerType === 'touch' ? 9 : 5)
+        : null;
+    gesture.cat = hitPet;
     (e.target.closest('button') || scene).setPointerCapture(e.pointerId);
   });
   scene.addEventListener('pointermove', (e) => {
+    if (!pointers.size) {
+      const b = scene.getBoundingClientRect();
+      scene.classList.toggle('overCat', !!kittyHub.hitEntry(e.clientX - b.left, e.clientY - b.top, 4));
+    }
     if (!pointers.has(e.pointerId) || !gesture) return;
     pointers.set(e.pointerId, pt(e));
     const p = currentGesture(),
@@ -1055,11 +1503,11 @@ const orbitReady = (async function () {
     const dx = p.x - g.x,
       dy = p.y - g.y,
       dt = clamp(e.timeStamp - g.t, 5, 85) * 0.001;
-    if (tracking.manual && !kitty.focus) {
-      tracking.drag(dx*4.1/w,dy*1.65/h,pointers.size===2?p.dist/Math.max(g.dist,1):1);
+    if (tracking.manual && !kittyHub.focus) {
+      tracking.drag(dx * 4.1 / w, dy * 1.65 / h, pointers.size === 2 ? p.dist / Math.max(g.dist, 1) : 1);
       scene.classList.add('dragging');
-    }else if (kitty.focus) {
-      kitty.drag(
+    } else if (kittyHub.focus) {
+      kittyHub.drag(
         (dx * 4.1) / w,
         (dy * 1.65) / h,
         pointers.size === 2 ? p.dist / Math.max(g.dist, 1) : 1,
@@ -1101,10 +1549,10 @@ const orbitReady = (async function () {
       gesture = null;
       lastTap = null;
       blocked = true;
-      kitty.visit();
+      kittyHub.visit(g.cat.id);
       return;
     }
-    if (e.type === 'pointerup' && !kitty.focus && !tracking.manual && !reduced && g.drag && !g.pan) {
+    if (e.type === 'pointerup' && !kittyHub.focus && !tracking.manual && !reduced && g.drag && !g.pan) {
       const f = clamp(1 - (e.timeStamp - g.t) / 95, 0, 1);
       va = g.vx * f * 0.79;
       ve = g.vy * f * 0.63;
@@ -1168,9 +1616,9 @@ const orbitReady = (async function () {
       interrupt();
       const r = scene.getBoundingClientRect();
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1);
-      if(tracking.manual){tracking.drag(0,0,Math.exp(-clamp(delta*.0016,-.28,.28)));return;}
-      if (kitty.focus) {
-        kitty.drag(0, 0, Math.exp(-clamp(delta * 0.0016, -0.28, 0.28)));
+      if (tracking.manual) { tracking.drag(0, 0, Math.exp(-clamp(delta * 0.0016, -0.28, 0.28))); return; }
+      if (kittyHub.focus) {
+        kittyHub.drag(0, 0, Math.exp(-clamp(delta * 0.0016, -0.28, 0.28)));
         wake();
         return;
       }
@@ -1193,9 +1641,9 @@ const orbitReady = (async function () {
     )
       return;
     e.preventDefault();
-    if (kitty.focus && e.key === ' ') return kitty.visit();
-    if (kitty.focus && e.key.startsWith('Arrow')) {
-      kitty.drag(
+    if (kittyHub.focus && e.key === ' ') return kittyHub.visit();
+    if (kittyHub.focus && e.key.startsWith('Arrow')) {
+      kittyHub.drag(
         e.key === 'ArrowLeft' ? -0.22 : e.key === 'ArrowRight' ? 0.22 : 0,
         e.key === 'ArrowUp' ? 0.11 : e.key === 'ArrowDown' ? -0.11 : 0,
         1,
@@ -1203,8 +1651,8 @@ const orbitReady = (async function () {
       wake();
       return;
     }
-    if (kitty.focus && ['=', '+', '-'].includes(e.key)) {
-      kitty.drag(0, 0, e.key === '-' ? 0.9 : 1.11);
+    if (kittyHub.focus && ['=', '+', '-'].includes(e.key)) {
+      kittyHub.drag(0, 0, e.key === '-' ? 0.9 : 1.11);
       wake();
       return;
     }
@@ -1230,8 +1678,11 @@ const orbitReady = (async function () {
   cv.addEventListener('webglcontextrestored', () => {
     loc = setup();
     drapes.context();
-    kitty.context();
-    human=createHumanRenderer(gl); props=createResidentProps(gl,places.stations);
+    if (typeof resetPetGlCache === 'function') resetPetGlCache(gl);
+    kittyHub.context();
+    human = createHumanRenderer(gl);
+    props = createResidentProps(gl, places.stations);
+    if (festivalDecor) festivalDecor.context();
     gl.bindVertexArray(null);gl.useProgram(loc.program);
     vertical = gl.createTexture();
     shadowTex = gl.createTexture();
@@ -1273,7 +1724,9 @@ const orbitReady = (async function () {
     },
     restore() {
       drapes.restore();
-      kitty.restore(); life.reset();tracking.dismiss();
+      kittyHub.restore();
+      for (const r of residentPool) r.life.reset();
+      tracking.dismiss();
       selectSite(0);
       followOutside();
       if (!ceilings) $('#ceiling').click();
@@ -1298,17 +1751,199 @@ const orbitReady = (async function () {
     get pose() {
       return { ...cam };
     },
-    resident:{
-      sync(){life.sync();wake();},
-      preferences(){life.sync();wake();},
-      cancel(){life.cancel();tracking.dismiss();wake();},
-      activity(key){const ok=!review&&!tour&&life.activity(key);wake();return ok;},
-      focus:tracking.toggle,
-      watch(){if(!tracking.active)tracking.toggle();},
-      get info(){return {...life.info,head:Array.from(human.head),tracking:tracking.active};},
+    resident: {
+      sync() {
+        for (const r of residentPool) r.life.sync();
+        wake();
+      },
+      preferences() {
+        for (const r of residentPool) r.life.sync();
+        wake();
+      },
+      cancel() {
+        for (const r of residentPool) r.life.cancel();
+        tracking.dismiss();
+        wake();
+      },
+      activity(key) {
+        const prim = primaryResident();
+        const ok = !!prim && !review && !tour && prim.life.activity(key);
+        wake();
+        return ok;
+      },
+      focus: tracking.toggle,
+      watch() {
+        if (!tracking.active) tracking.toggle();
+      },
+      get info() {
+        const r = activeResident();
+        if (!r) return null;
+        return {
+          ...r.life.info,
+          id: r.id,
+          name: r.profile.name,
+          head: r.snap?.head ? Array.from(r.snap.head) : Array.from(human.head),
+          tracking: tracking.active,
+        };
+      },
+    },
+    get residents() {
+      return residentPool.map((r) => {
+        const bday = typeof residentBirthdayInfo === 'function' ? residentBirthdayInfo(r.profile.birthDate) : null;
+        return {
+          id: r.id,
+          name: r.profile.name,
+          primary: !!r.profile.primary,
+          gender: typeof RESIDENT_GENDERS !== 'undefined' ? RESIDENT_GENDERS[r.profile.gender]?.label || '男' : '男',
+          birthDate: bday?.birthDate || r.profile.birthDate || '1998-05-16',
+          birthday: bday?.label || '',
+          isBirthdayToday: !!bday?.isToday,
+          age: bday?.age ?? r.profile.age ?? 28,
+          ageGroup: bday?.ageGroup || (typeof residentAgeGroup === 'function' ? residentAgeGroup(r.profile.age) : '青年'),
+          heightCm: r.profile.height ?? 174,
+          build: typeof RESIDENT_BUILDS !== 'undefined' ? RESIDENT_BUILDS[r.profile.build]?.label || '标准' : '标准',
+          hairStyle: typeof RESIDENT_HAIR_STYLES !== 'undefined' ? RESIDENT_HAIR_STYLES[r.profile.hairStyle]?.label || '偏分短发' : '偏分短发',
+          hairColor: typeof RESIDENT_HAIRS !== 'undefined' ? RESIDENT_HAIRS[r.profile.hair]?.label || '乌黑' : '乌黑',
+          skin: typeof RESIDENT_SKINS !== 'undefined' ? RESIDENT_SKINS[r.profile.skin]?.label || '自然暖肤' : '自然暖肤',
+          outfit: typeof RESIDENT_OUTFITS !== 'undefined' ? RESIDENT_OUTFITS[r.profile.outfit]?.label || '暖米睡衣' : '暖米睡衣',
+          glasses: !!r.profile.glasses,
+          bedroom: typeof RESIDENT_BEDROOMS !== 'undefined' ? RESIDENT_BEDROOMS[r.profile.bedroom]?.label || '主卧' : '主卧',
+          room: r.life.s.room,
+          status: r.life.s.status,
+          sleeping: r.life.s.action === 'sleep' || r.life.s.action === 'sofa',
+        };
+      });
+    },
+    get pets() {
+      return petPool.map((p) => {
+        const info = p.pet.info;
+        const coats = p.profile.species === 'dog'
+          ? (typeof DOG_COATS !== 'undefined' ? DOG_COATS : {})
+          : (typeof CAT_COATS !== 'undefined' ? CAT_COATS : {});
+        return {
+          id: p.id,
+          name: p.profile.name,
+          species: p.profile.species,
+          speciesLabel: p.profile.species === 'dog' ? '小狗' : '猫咪',
+          coat: p.profile.coat,
+          coatLabel: coats[p.profile.coat]?.label || p.profile.coat,
+          size: typeof PET_SIZES !== 'undefined' ? PET_SIZES[p.profile.size]?.label || '标准' : '标准',
+          room: info.room,
+          perch: info.perch || '',
+          behavior: info.behavior,
+          sleeping: info.behavior === 'sleep',
+          status: p.pet.statusText,
+          playing: info.playing,
+        };
+      });
+    },
+    focusResident(id) {
+      const target = residentPool.find((r) => r.id === id) || primaryResident();
+      if (!target) return false;
+      selectedResidentId = target.id;
+      syncHudCards();
+      tracking.focusOn(target.life);
+      return true;
+    },
+    cycleResident() {
+      if (residentPool.length < 2) return;
+      const idx = residentPool.findIndex((r) => r.id === selectedResidentId);
+      const next = residentPool[(idx + 1) % residentPool.length];
+      selectedResidentId = next.id;
+      tracking.setTarget(next.life);
+      syncHudCards();
+      wake();
+    },
+    commandResident(targetName, op, { room = '' } = {}) {
+      if (!residentPool.length) return false;
+      const isAll = targetName && /^(all|全部|所有人|大家)$/i.test(String(targetName).trim());
+      const matched = isAll
+        ? residentPool
+        : targetName
+          ? residentPool.filter(
+              (r) =>
+                r.profile.name === targetName ||
+                r.profile.name.includes(targetName) ||
+                String(targetName).includes(r.profile.name),
+            )
+          : [primaryResident()].filter(Boolean);
+      const list = matched.length ? matched : [primaryResident()].filter(Boolean);
+      let anyOk = false;
+      for (const r of list) {
+        if (op === 'stand' || op === 'getup' || op === 'stop') {
+          if (r.life.standUp?.()) anyOk = true;
+        } else if (op === 'focus') {
+          selectedResidentId = r.id;
+          syncHudCards();
+          tracking.focusOn(r.life);
+          anyOk = true;
+        } else if (op === 'goto') {
+          if (r.life.goToRoom?.(room || '客厅')) anyOk = true;
+        } else {
+          if (r.life.activity(op, { force: true, room })) anyOk = true;
+        }
+      }
+      wake();
+      return anyOk;
+    },
+    commandPet(targetName, op, { room = '', place = '' } = {}) {
+      if (!petPool.length) return false;
+      const isAll = targetName && /^(all|全部|所有宠物)$/i.test(String(targetName).trim());
+      const matched = isAll
+        ? petPool
+        : targetName
+          ? petPool.filter(
+              (p) =>
+                p.profile.name === targetName ||
+                p.profile.name.includes(targetName) ||
+                String(targetName).includes(p.profile.name),
+            )
+          : [petPool[0]];
+      const list = matched.length ? matched : [petPool[0]];
+      let anyOk = false;
+      for (const p of list) {
+        if (['play', 'pet', 'paw', 'toy'].includes(op)) {
+          selectedPetId = p.id;
+          if (!p.pet.focus) kittyHub.visit(p.id);
+          p.pet.perform(op === 'play' ? 'toy' : op);
+          anyOk = true;
+          break; // Interactive close-up focuses one pet cleanly
+        }
+        if (p.pet.command?.(op, { room, place })) anyOk = true;
+      }
+      syncHudCards();
+      wake();
+      return anyOk;
+    },
+    focusPet(id, action) {
+      const target = petPool.find((p) => p.id === id) || activePetEntry();
+      if (!target) return false;
+      selectedPetId = target.id;
+      if (!target.pet.focus) kittyHub.visit(target.id);
+      if (action && ['pet', 'paw', 'toy'].includes(action)) target.pet.perform(action);
+      syncHudCards();
+      return true;
+    },
+    cyclePet() {
+      if (petPool.length < 2) return;
+      const idx = petPool.findIndex((p) => p.id === selectedPetId);
+      const next = petPool[(idx + 1) % petPool.length];
+      selectedPetId = next.id;
+      syncHudCards();
+      wake();
+    },
+    setFestival(theme) {
+      if (!festivalDecor) return;
+      festivalDecor.setTheme(theme || '');
+      wake();
+    },
+    captureFrame() {
+      if (lost) return null;
+      render(performance.now());
+      return cv;
     },
     get cat() {
-      return kitty.info;
+      return kittyHub.info;
     },
   };
   document.body.classList.add('three');

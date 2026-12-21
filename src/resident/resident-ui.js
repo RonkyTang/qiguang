@@ -16,11 +16,20 @@ function createResidentUI() {
     ttsVoice: 'zh',
     ttsSpeed: 1,
     ttsVolume: 0.85,
+    country: 'CN',
+    festivalDecor: true,
+    festivalPreview: 'auto',
   };
   const choices = {
     mode: { actor: '人物执行', instant: '立即执行' },
     pace: { slow: '慢悠悠', normal: '正常', fast: '快节奏' },
     follow: { manual: '手动' },
+    country: typeof FESTIVAL_COUNTRIES !== 'undefined'
+      ? Object.fromEntries(Object.entries(FESTIVAL_COUNTRIES).map(([k, v]) => [k, v.label]))
+      : { CN: '中国' },
+    festivalPreview: typeof FESTIVAL_PREVIEW_OPTIONS !== 'undefined'
+      ? FESTIVAL_PREVIEW_OPTIONS
+      : { auto: '自动感应今天' },
     ttsVoice: {
       zh: '中文 · 小栖 (Matcha)',
       en: 'English · Miya (Amy)',
@@ -31,7 +40,7 @@ function createResidentUI() {
   };
   const activities = {
     drink: '喝水',
-    sleep: '主卧睡觉',
+    sleep: '上床休息',
     sofa: '沙发打盹',
     tv: '看电视',
     clean: '打扫',
@@ -83,7 +92,7 @@ function createResidentUI() {
       return true;
     },
   });
-  const ui = { prefs, update, project, sound, setFocused, onChange: null, onFocus: null, onPreviewVoice: null };
+  const ui = { prefs, update, project, sound, setFocused, setRosterHud: null, onChange: null, onFocus: null, onPreviewVoice: null };
   const gear = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
     <path d="M9.9 2h4.2l.65 2.6 1.85 1.07 2.6-.75 2.1 3.65-1.9 1.92v3.02l1.9 1.92-2.1 3.65-2.6-.75-1.85 1.07-.65 2.6H9.9l-.65-2.6-1.85-1.07-2.6.75-2.1-3.65 1.9-1.92v-3.02L2.7 8.57l2.1-3.65 2.6.75L9.25 4.6Z"/><circle cx="12" cy="12" r="3.45"/></svg>`;
   $('.top .actions').insertAdjacentHTML(
@@ -91,42 +100,25 @@ function createResidentUI() {
     `<button type="button" class="iconbtn" id="residentSettings" title="设置" aria-label="设置" aria-haspopup="dialog" aria-controls="residentDialog">${gear}</button>`,
   );
 
-  const avatar = `<img class="residentPortrait" width="36" height="36" alt="" src="data:image/webp;base64,__RESIDENT__">`;
   const scene = $('#scene');
   scene.insertAdjacentHTML(
     'beforeend',
-    `
-    <button id="residentFind" type="button" class="threeOnly" aria-pressed="false" aria-describedby="residentRoom residentStatus residentQueue">
-      ${avatar}<span class="residentInfo"><span>我<small id="residentRoom"></small><em id="residentQueue" hidden></em></span>
-      <small id="residentStatus" aria-live="polite"></small></span>
-      <span class="residentLocate">${icon('LocateFixed')}<span>找我</span></span>
-    </button>
-    <div id="residentProjection" class="threeOnly" hidden aria-hidden="true">
+    `<div id="residentProjection" class="threeOnly" hidden aria-hidden="true">
       <span id="residentBubble" hidden></span><span id="residentGold" hidden></span>
     </div>`,
   );
-  const find = $('#residentFind'),
-    roomLabel = $('#residentRoom'),
-    statusLabel = $('#residentStatus'),
-    queueLabel = $('#residentQueue'),
-    projection = $('#residentProjection'),
+  const projection = $('#residentProjection'),
     thought = $('#residentBubble'),
     gold = $('#residentGold');
-  find.onclick = () => ui.onFocus?.();
-  let manual = false,
-    tracking;
+  let manual = false;
   function setFocused(on) {
     manual = !!on;
-    find.setAttribute('aria-pressed', String(manual));
-    showTracking(manual);
   }
-  function showTracking(on) {
-    if (tracking === on) return;
-    tracking = on;
-    find.title = on ? '退出跟拍' : '找我';
-    find.setAttribute('aria-label', find.title);
-    find.querySelector('.residentLocate span').textContent = on ? '返回' : '找我';
-  }
+  ui.setRosterHud = ({ activePetName: nextPetName = '', petCount = 1 } = {}) => {
+    const playBtn = dialog.querySelector('[data-activity="play"]');
+    if (playBtn) playBtn.textContent = petCount ? `陪${nextPetName || '宠物'}玩` : '陪宠物玩';
+    syncSettings('mode');
+  };
   setFocused(false);
 
   const capitalize = (key) => key[0].toUpperCase() + key.slice(1);
@@ -151,6 +143,9 @@ function createResidentUI() {
       <div class="dtop"><h2 id="residentTitle">住宅设置</h2><button type="button" class="iconbtn" id="residentClose" aria-label="关闭设置" autofocus>${icon('X')}</button></div>
       <nav class="residentTabs" aria-label="设置分类" role="tablist">
         <button type="button" role="tab" id="residentGeneralTab" aria-selected="true" aria-controls="residentGeneralPage">常规设置</button>
+        <button type="button" role="tab" id="residentPeopleTab" aria-selected="false" aria-controls="residentPeoplePage">人物管理</button>
+        <button type="button" role="tab" id="residentPetsTab" aria-selected="false" aria-controls="residentPetsPage">宠物管理</button>
+        <button type="button" role="tab" id="residentVoiceTab" aria-selected="false" aria-controls="residentVoicePage">语音设置</button>
         <button type="button" role="tab" id="residentModelTab" aria-selected="false" aria-controls="residentModelPage">大模型配置</button>
       </nav>
       <div class="dbody">
@@ -159,25 +154,22 @@ function createResidentUI() {
         <div class="residentControls">
           <section><h3>${icon('MousePointerClick')}执行方式</h3>${segment('mode', '执行方式')}
             <p id="residentModeNote"></p>
-            ${toggle('magic', '全屋彩蛋', '开关全屋灯光或窗帘时，我和灿灿一起完成。')}
+            ${toggle('magic', '全屋彩蛋', '开关全屋灯光或窗帘时，主执行人物和宠物一起完成。')}
           </section>
-          <section><h3>${icon('House')}我的日常</h3>
+          <section><h3>${icon('House')}日常与节奏</h3>
             ${slider('speed', '行走速度', 0.5, 3, 0.1)}
             ${toggle('auto', '自主生活')}
             <div class="residentRow">生活节奏${segment('pace', '生活节奏')}</div>
           </section>
           <section><h3>${icon('Focus')}镜头与提示</h3>
-            <p class="residentCameraNote">设备任务和全屋彩蛋不会改变当前镜头。点“找我”可手动跟拍；需要窗帘近景时请用镜头按钮切换。</p>
-            ${toggle('hints', '对话气泡', '显示敲门、回应和呼唤灿灿时的对话。')}
+            <p class="residentCameraNote">设备任务和全屋彩蛋不会改变当前镜头。点击左上角任意人物卡片即可手动跟拍；需要窗帘近景时请用镜头按钮切换。</p>
+            ${toggle('hints', '对话气泡', '显示敲门、回应和呼唤宠物时的对话。')}
           </section>
-          <section><h3>${icon('Volume2')}小栖 / Miya 语音交互</h3>
-            ${toggle('wakeWord', '语音唤醒', '免手势唤醒：中文说“你好 小栖”或“嗨 小栖”，其他语言说“Hi Miya”（纯本机离线监听）。')}
-            ${toggle('tts', '回复语音播报', '本地五语高速神经语音（中 / 英 / 日 / 韩 / 法），按回复语种自动切换并流式播报。')}
-            <div class="residentRow residentVoiceRow"><span>试听语种</span><div class="ttsVoicePick"><select id="residentTtsVoice" data-pref="ttsVoice" aria-label="试听语种">${Object.entries(choices.ttsVoice).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select><button type="button" id="ttsPreview">${icon('Play')}试听</button></div></div>
-            ${slider('ttsSpeed', '播报语速', 0.8, 1.3, 0.05)}
-            ${slider('ttsVolume', '播报音量', 0, 1, 0.01)}
+          <section id="festivalSettingsSection"><h3>${icon('Sparkles')}国家与节日感应</h3>
+            <div class="residentRow residentVoiceRow"><span>所在国家 / 地区</span><div class="ttsVoicePick"><select id="residentCountry" data-pref="country" aria-label="所在国家或地区">${Object.entries(choices.country).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div></div>
+            ${toggle('festivalDecor', '节日氛围与 3D 装饰', '节日或节气当天在左上角显示温馨提示，并自动布置符合当地文化的全屋 3D 装饰与灯光氛围。')}
+            <div class="residentRow residentVoiceRow"><span>氛围预览</span><div class="ttsVoicePick"><select id="residentFestivalPreview" data-pref="festivalPreview" aria-label="节日氛围预览">${Object.entries(choices.festivalPreview).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div></div>
           </section>
-          <section>${toggle('sound', '动作音效')}${slider('volume', '音量', 0, 1, 0.01)}</section>
           <details id="residentDaily"><summary>${icon('Sparkles')}看看我的日常${icon('ChevronDown')}</summary>
             <div>${Object.entries(activities)
               .map(
@@ -188,6 +180,37 @@ function createResidentUI() {
           </details>
         </div>
         </div>
+        <section id="residentPeoplePage" class="rosterTabPage" role="tabpanel" aria-labelledby="residentPeopleTab" hidden>
+          <div class="rosterSection">
+            <div class="rosterHead"><h3>${icon('UserRound')}房间人物 <small id="rosterResCount">1 / 4</small></h3><button type="button" id="rosterAddRes" class="rosterAddBtn">+ 新增人物</button></div>
+            <div id="rosterResForm" class="rosterEditor" hidden></div>
+            <div id="rosterResList" class="rosterList"></div>
+          </div>
+          <div class="rosterFooter"><button type="button" id="rosterResetRes" class="rosterGhostBtn">${icon('RotateCcw')}恢复默认人物</button></div>
+          <p id="peopleNotice" class="rosterNotice" role="status" aria-live="polite"></p>
+        </section>
+        <section id="residentPetsPage" class="rosterTabPage" role="tabpanel" aria-labelledby="residentPetsTab" hidden>
+          <div class="rosterSection">
+            <div class="rosterHead"><h3>${icon('Heart')}房间宠物 <small id="rosterPetCount">1 / 4</small></h3><button type="button" id="rosterAddPet" class="rosterAddBtn">+ 新增宠物</button></div>
+            <div id="rosterPetForm" class="rosterEditor" hidden></div>
+            <div id="rosterPetList" class="rosterList"></div>
+          </div>
+          <div class="rosterFooter"><button type="button" id="rosterResetPet" class="rosterGhostBtn">${icon('RotateCcw')}恢复默认宠物</button></div>
+          <p id="petsNotice" class="rosterNotice" role="status" aria-live="polite"></p>
+        </section>
+        <section id="residentVoicePage" role="tabpanel" aria-labelledby="residentVoiceTab" hidden>
+          <section><h3>${icon('Volume2')}小栖 / Miya 语音交互</h3>
+            ${toggle('wakeWord', '语音唤醒', '免手势唤醒：中文说“你好 小栖”或“嗨 小栖”，其他语言说“Hi Miya”（纯本机离线监听）。')}
+            ${toggle('tts', '回复语音播报', '本地五语高速神经语音（中 / 英 / 日 / 韩 / 法），按回复语种自动切换并流式播报。')}
+            <div class="residentRow residentVoiceRow"><span>试听语种</span><div class="ttsVoicePick"><select id="residentTtsVoice" data-pref="ttsVoice" aria-label="试听语种">${Object.entries(choices.ttsVoice).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select><button type="button" id="ttsPreview">${icon('Play')}试听</button></div></div>
+            ${slider('ttsSpeed', '播报语速', 0.8, 1.3, 0.05)}
+            ${slider('ttsVolume', '播报音量', 0, 1, 0.01)}
+          </section>
+          <section><h3>${icon('Sparkles')}环境与动作音效</h3>
+            ${toggle('sound', '动作音效', '人物脚步、开关按键、敲门、窗帘拉动与宠物互动音效。')}
+            ${slider('volume', '音效音量', 0, 1, 0.01)}
+          </section>
+        </section>
         <section id="residentModelPage" role="tabpanel" aria-labelledby="residentModelTab" hidden>
           <h3>${icon('Sparkles')}OpenAI 兼容 / DeepSeek 模型</h3>
           <p>支持 DeepSeek 与 OpenAI Chat Completions 兼容接口，默认自动关闭思考模式。配置保存在本机 SQLite 数据库中，由本地服务代发请求（无需配置浏览器 CORS）。</p>
@@ -205,10 +228,144 @@ function createResidentUI() {
     daily = $('#residentDaily'),
     notice = $('#residentNotice'),
     controls = dialog.querySelectorAll('[data-pref]');
-  const generalPage = $('#residentGeneralPage'), modelPage = $('#residentModelPage');
-  const generalTab = $('#residentGeneralTab'), modelTab = $('#residentModelTab');
+  const generalPage = $('#residentGeneralPage'),
+    peoplePage = $('#residentPeoplePage'),
+    petsPage = $('#residentPetsPage'),
+    voicePage = $('#residentVoicePage'),
+    modelPage = $('#residentModelPage');
+  const generalTab = $('#residentGeneralTab'),
+    peopleTab = $('#residentPeopleTab'),
+    petsTab = $('#residentPetsTab'),
+    voiceTab = $('#residentVoiceTab'),
+    modelTab = $('#residentModelTab');
   const clearKeyBtn = $('#modelClearKey');
   let keyCleared = false;
+  let editingResId = null;
+  let editingPetId = null;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Single reusable WebGL 2 live turntable preview for the resident editor (desktop & mobile touch).
+  let previewCtx = null;
+  let previewRaf = 0;
+  let previewDraft = null;
+  let previewYaw = 0.28;
+  let previewDrag = null;
+  let previewStart = 0;
+
+  function stopResidentPreview() {
+    if (previewRaf) {
+      cancelAnimationFrame(previewRaf);
+      previewRaf = 0;
+    }
+    previewDrag = null;
+  }
+
+  function ensurePreviewCanvas() {
+    if (previewCtx) return previewCtx;
+    const canvas = document.createElement('canvas');
+    canvas.id = 'rfPreviewCanvas';
+    canvas.setAttribute('aria-label', '3D 人物实时预览，可拖动旋转');
+    let pgl = null;
+    try {
+      pgl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+    } catch {}
+    let renderer = null;
+    if (pgl && typeof createHumanRenderer === 'function') {
+      try {
+        pgl.enable(pgl.DEPTH_TEST);
+        pgl.clearColor(0, 0, 0, 0);
+        pgl.blendFunc(pgl.ONE, pgl.ONE_MINUS_SRC_ALPHA);
+        renderer = createHumanRenderer(pgl);
+      } catch {
+        renderer = null;
+      }
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      previewDrag = { id: e.pointerId, x: e.clientX, yaw: previewYaw };
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!previewDrag || previewDrag.id !== e.pointerId) return;
+      previewYaw = previewDrag.yaw + (e.clientX - previewDrag.x) * 0.015;
+    });
+    const endDrag = () => { previewDrag = null; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    previewCtx = { canvas, gl: pgl, renderer };
+    return previewCtx;
+  }
+
+  function startResidentPreview(mountEl) {
+    stopResidentPreview();
+    if (!mountEl) return;
+    const ctx = ensurePreviewCanvas();
+    mountEl.prepend(ctx.canvas);
+    if (!ctx.gl || !ctx.renderer) return;
+    previewStart = performance.now();
+    const drawFrame = (now) => {
+      if (!dialog.open || $('#rosterResForm')?.hidden || !ctx.canvas.isConnected) {
+        previewRaf = 0;
+        return;
+      }
+      const rect = ctx.canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.max(160, Math.round((rect.width || 240) * dpr));
+      const ch = Math.max(180, Math.round((rect.height || 260) * dpr));
+      if (ctx.canvas.width !== cw || ctx.canvas.height !== ch) {
+        ctx.canvas.width = cw;
+        ctx.canvas.height = ch;
+      }
+      const pgl = ctx.gl;
+      pgl.viewport(0, 0, cw, ch);
+      pgl.clear(pgl.COLOR_BUFFER_BIT | pgl.DEPTH_BUFFER_BIT);
+      const t = (now - previewStart) * 0.001;
+      if (!previewDrag && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        previewYaw += 0.0045;
+      }
+      const blinkCycle = t % 3.8;
+      const blink = blinkCycle > 3.62 ? Math.sin(((blinkCycle - 3.62) / 0.18) * Math.PI) : 0;
+      const app = typeof residentAppearance === 'function' ? residentAppearance(previewDraft) : null;
+      ctx.renderer.pose({
+        x: 0,
+        y: 0,
+        z: 0,
+        angle: previewYaw,
+        t,
+        stride: 0,
+        speed: 0,
+        action: 'idle',
+        u: 0,
+        weight: 0,
+        age: t,
+        light: 1,
+        blink,
+      });
+      const snap = ctx.renderer.capture(app);
+      const aspect = cw / ch;
+      const origin = [2.65, 0, 1.08];
+      const targetZ = 0.88;
+      const dx = origin[0],
+        dz = origin[2] - targetZ;
+      const len = Math.hypot(dx, dz) || 1;
+      const eye = [dx / len, 0, dz / len];
+      const sy = 2.35;
+      const sx = sy / aspect;
+      const optics = {
+        right: [0, sx, 0],
+        up: [-eye[2] * sy, 0, eye[0] * sy],
+        eye,
+        shift: [0, 0],
+        inside: true,
+        origin,
+        w: rect.width || 240,
+        h: rect.height || 260,
+      };
+      ctx.renderer.draw(optics, 1, null, snap);
+      previewRaf = requestAnimationFrame(drawFrame);
+    };
+    previewRaf = requestAnimationFrame(drawFrame);
+  }
+
   function paintModelForm(saved) {
     $('#modelBaseURL').value = saved.baseURL || '';
     $('#modelApiKey').value = '';
@@ -217,18 +374,343 @@ function createResidentUI() {
     clearKeyBtn.hidden = !saved.hasApiKey;
     keyCleared = false;
   }
-  async function showSettingsPage(model = false) {
-    generalPage.hidden = model;
-    modelPage.hidden = !model;
-    generalTab.setAttribute('aria-selected', String(!model));
-    modelTab.setAttribute('aria-selected', String(model));
-    if (model) {
+
+  function renderPeopleList() {
+    if (typeof rosterStore === 'undefined') return;
+    const { residents } = rosterStore.state;
+    const liveRes = new Map((typeof camera !== 'undefined' ? camera?.residents || [] : []).map((r) => [r.id, r]));
+    $('#rosterResCount').textContent = `${residents.length} / ${ROSTER_LIMITS.residents}`;
+    $('#rosterAddRes').disabled = residents.length >= ROSTER_LIMITS.residents;
+    $('#rosterResList').innerHTML = residents.length
+      ? residents
+          .map((r) => {
+            const gender = RESIDENT_GENDERS[r.gender]?.label || '男';
+            const bday = residentBirthdayInfo(r.birthDate);
+            const bedroomLabel = RESIDENT_BEDROOMS[r.bedroom]?.label || '主卧';
+            const build = RESIDENT_BUILDS[r.build]?.label || '标准';
+            const hairStyle = RESIDENT_HAIR_STYLES[r.hairStyle]?.label || '偏分短发';
+            const outfit = RESIDENT_OUTFITS[r.outfit] || RESIDENT_OUTFITS.cream;
+            const hair = RESIDENT_HAIRS[r.hair] || RESIDENT_HAIRS.black;
+            const skin = RESIDENT_SKINS[r.skin] || RESIDENT_SKINS.warm;
+            const live = liveRes.get(r.id);
+            const traits = [
+              `${gender} · ${bday.age}岁(${bday.birthDate})`,
+              `卧室:${bedroomLabel}`,
+              `${r.height ?? 174}cm`,
+              build,
+              `${hairStyle}(${hair.label})`,
+              skin.label,
+              outfit.label,
+              r.glasses ? '眼镜' : '无眼镜',
+              `当前:${live?.room || '客厅'}`,
+            ].join(' · ');
+            return `<div class="rosterCard" data-res-id="${esc(r.id)}">
+              <span class="rosterAvatar" style="background:linear-gradient(135deg,${skin.swatch} 48%,${outfit.swatch} 48%);border-color:${hair.swatch}"></span>
+              <div class="rosterMeta"><strong>${esc(r.name)}${r.primary ? '<em>主执行</em>' : ''}</strong><small>${esc(traits)}</small></div>
+              <div class="rosterBtns">
+                <button type="button" data-res-focus="${esc(r.id)}" title="定位跟拍">跟拍</button>
+                <button type="button" data-res-edit="${esc(r.id)}">编辑</button>
+                <button type="button" class="danger" data-res-del="${esc(r.id)}">删除</button>
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<p class="rosterEmpty">当前房间没有人物，灯光与窗帘将自动以「立即执行」模式生效。</p>';
+  }
+
+  function renderPetsList() {
+    if (typeof rosterStore === 'undefined') return;
+    const { pets } = rosterStore.state;
+    const livePets = new Map((typeof camera !== 'undefined' ? camera?.pets || [] : []).map((p) => [p.id, p]));
+    $('#rosterPetCount').textContent = `${pets.length} / ${ROSTER_LIMITS.pets}`;
+    $('#rosterAddPet').disabled = pets.length >= ROSTER_LIMITS.pets;
+    $('#rosterPetList').innerHTML = pets.length
+      ? pets
+          .map((p) => {
+            const coats = p.species === 'dog' ? DOG_COATS : CAT_COATS;
+            const coat = coats[p.coat] || Object.values(coats)[0];
+            const size = PET_SIZES[p.size] || PET_SIZES.normal;
+            const live = livePets.get(p.id);
+            const where = live ? (live.perch ? `${live.room}·${live.perch}` : live.room) : '客厅';
+            const meta = [p.species === 'dog' ? '3D 小狗' : '3D 猫咪', where, coat.label, size.label].join(' · ');
+            return `<div class="rosterCard" data-pet-id="${esc(p.id)}">
+              <span class="rosterAvatar" style="background:${coat.swatch}"></span>
+              <div class="rosterMeta"><strong>${esc(p.name)}<em>${p.species === 'dog' ? '犬' : '猫'}</em></strong><small>${esc(meta)}</small></div>
+              <div class="rosterBtns">
+                <button type="button" data-pet-focus="${esc(p.id)}" title="近景互动">互动</button>
+                <button type="button" data-pet-edit="${esc(p.id)}">编辑</button>
+                <button type="button" class="danger" data-pet-del="${esc(p.id)}">删除</button>
+              </div>
+            </div>`;
+          })
+          .join('')
+      : '<p class="rosterEmpty">当前房间没有宠物，点击右上角「+ 新增宠物」可添加 3D 猫咪或小狗。</p>';
+  }
+
+  function openResidentForm(item = null) {
+    editingResId = item?.id || null;
+    const cur = item
+      ? { ...item, birthDate: sanitizeBirthDate(item.birthDate, item.age) }
+      : {
+          name: '',
+          gender: 'female',
+          birthDate: '2000-06-15',
+          height: 165,
+          build: 'normal',
+          hairStyle: 'long',
+          hair: 'chestnut',
+          skin: 'fair',
+          outfit: 'rose',
+          bedroom: 'guest',
+          glasses: false,
+        };
+    const bday = residentBirthdayInfo(cur.birthDate);
+    const todayMax = formatDateYmd(new Date());
+    const box = $('#rosterResForm');
+    box.hidden = false;
+    box.innerHTML = `
+      <h4>${item ? '编辑 3D 人物特征' : '新增 3D 人物'}</h4>
+      <div class="rfPreviewLayout">
+        <div class="rfPreviewStage" id="rfPreviewMount">
+          <div class="rfPreviewHud"><span id="rfPreviewBadge"></span><small>拖动 360° 旋转预览</small></div>
+        </div>
+        <div class="rfFieldsCol">
+          <div class="rosterGrid2">
+            <label class="modelField">姓名<input id="rfName" maxlength="16" placeholder="例如：小宇 / 妈妈 / 室友" value="${esc(cur.name)}"></label>
+            <div class="rosterPickRow"><span>性别</span><div class="residentOptions">${Object.entries(RESIDENT_GENDERS)
+              .map(([k, v]) => `<label><input type="radio" name="rfGender" value="${k}" ${cur.gender === k ? 'checked' : ''}><span>${v.label}</span></label>`)
+              .join('')}</div></div>
+          </div>
+          <div class="rosterGrid2">
+            <label class="modelField"><span>出生年月日 <strong id="rfAgeOut" class="rfAgeBadge">${bday.age} 岁 · ${bday.ageGroup} · 生日 ${bday.label}</strong></span><input type="date" id="rfBirthDate" min="1920-01-01" max="${todayMax}" value="${esc(cur.birthDate)}"></label>
+            <div class="rosterPickRow"><span>所属卧室（上床休息去往）</span><div class="residentOptions">${Object.entries(RESIDENT_BEDROOMS)
+              .map(([k, v]) => `<label><input type="radio" name="rfBedroom" value="${k}" ${(cur.bedroom || 'master') === k ? 'checked' : ''}><span>${v.label}</span></label>`)
+              .join('')}</div></div>
+          </div>
+          <div class="rosterGrid2">
+            <label class="rosterSliderField"><span>身高 <strong id="rfHeightOut">${cur.height} cm</strong></span><input type="range" id="rfHeight" min="100" max="205" step="1" value="${cur.height}"></label>
+            <div class="rosterPickRow"><span>体型</span><div class="residentOptions">${Object.entries(RESIDENT_BUILDS)
+              .map(([k, v]) => `<label><input type="radio" name="rfBuild" value="${k}" ${cur.build === k ? 'checked' : ''}><span>${v.label}</span></label>`)
+              .join('')}</div></div>
+          </div>
+          <div class="rosterPickRow"><span>3D 发型</span><div class="rosterChips">${Object.entries(RESIDENT_HAIR_STYLES)
+            .map(([k, v]) => `<label><input type="radio" name="rfHairStyle" value="${k}" ${cur.hairStyle === k ? 'checked' : ''}><span>${v.label}</span></label>`)
+            .join('')}</div></div>
+          <div class="rosterPickRow"><span>发色</span><div class="rosterSwatches">${Object.entries(RESIDENT_HAIRS)
+            .map(([k, v]) => `<label title="${v.label}"><input type="radio" name="rfHair" value="${k}" ${cur.hair === k ? 'checked' : ''}><i style="background:${v.swatch}"></i><span>${v.label}</span></label>`)
+            .join('')}</div></div>
+          <div class="rosterPickRow"><span>肤色</span><div class="rosterSwatches rosterSwatches2">${Object.entries(RESIDENT_SKINS)
+            .map(([k, v]) => `<label title="${v.label}"><input type="radio" name="rfSkin" value="${k}" ${cur.skin === k ? 'checked' : ''}><i style="background:${v.swatch}"></i><span>${v.label}</span></label>`)
+            .join('')}</div></div>
+          <div class="rosterPickRow"><span>居家穿搭</span><div class="rosterSwatches">${Object.entries(RESIDENT_OUTFITS)
+            .map(([k, v]) => `<label title="${v.label}"><input type="radio" name="rfOutfit" value="${k}" ${cur.outfit === k ? 'checked' : ''}><i style="background:${v.swatch}"></i><span>${v.label}</span></label>`)
+            .join('')}</div></div>
+          <label class="residentRow"><span>佩戴眼镜</span><input type="checkbox" role="switch" id="rfGlasses" ${cur.glasses ? 'checked' : ''}></label>
+          <div class="modelActions"><button type="button" id="rfSave">${item ? '保存修改' : '添加到房间'}</button><button type="button" id="rfCancel" class="rosterGhostBtn">取消</button></div>
+        </div>
+      </div>`;
+    const birthInput = $('#rfBirthDate'),
+      heightInput = $('#rfHeight');
+    const readDraft = () => ({
+      name: $('#rfName').value.trim(),
+      gender: box.querySelector('input[name="rfGender"]:checked')?.value || 'male',
+      birthDate: birthInput.value || '1998-05-16',
+      bedroom: box.querySelector('input[name="rfBedroom"]:checked')?.value || 'master',
+      height: Number(heightInput.value) || 172,
+      build: box.querySelector('input[name="rfBuild"]:checked')?.value || 'normal',
+      hairStyle: box.querySelector('input[name="rfHairStyle"]:checked')?.value || 'parted',
+      hair: box.querySelector('input[name="rfHair"]:checked')?.value || 'black',
+      skin: box.querySelector('input[name="rfSkin"]:checked')?.value || 'warm',
+      outfit: box.querySelector('input[name="rfOutfit"]:checked')?.value || 'cream',
+      glasses: $('#rfGlasses').checked,
+    });
+    const syncPreviewDraft = () => {
+      previewDraft = readDraft();
+      const info = residentBirthdayInfo(previewDraft.birthDate);
+      $('#rfAgeOut').textContent = `${info.age} 岁 · ${info.ageGroup} · 生日 ${info.label}`;
+      $('#rfHeightOut').textContent = `${previewDraft.height} cm`;
+      const gLbl = RESIDENT_GENDERS[previewDraft.gender]?.label || '男';
+      const bLbl = RESIDENT_BUILDS[previewDraft.build]?.label || '标准';
+      const hLbl = RESIDENT_HAIR_STYLES[previewDraft.hairStyle]?.label || '短发';
+      $('#rfPreviewBadge').textContent = `${gLbl} · ${info.age}岁 · ${previewDraft.height}cm · ${bLbl} · ${hLbl}`;
+    };
+    box.oninput = syncPreviewDraft;
+    box.onchange = syncPreviewDraft;
+    previewYaw = 0.28;
+    syncPreviewDraft();
+    startResidentPreview($('#rfPreviewMount'));
+    $('#rfName').focus();
+    $('#rfCancel').onclick = () => {
+      stopResidentPreview();
+      box.hidden = true;
+      editingResId = null;
+    };
+    $('#rfSave').onclick = async () => {
+      const payload = readDraft();
+      try {
+        if (editingResId) await rosterStore.updateResident(editingResId, payload);
+        else await rosterStore.addResident(payload);
+        stopResidentPreview();
+        box.hidden = true;
+        editingResId = null;
+        $('#peopleNotice').textContent = item ? '已更新人物 3D 特征并同步至场景。' : '已新增 3D 人物。';
+        renderPeopleList();
+      } catch (err) {
+        $('#peopleNotice').textContent = err.message || '保存失败。';
+      }
+    };
+  }
+
+  function openPetForm(item = null) {
+    editingPetId = item?.id || null;
+    const cur = item ? { ...item } : { name: '', species: 'dog', coat: 'shiba', size: 'normal' };
+    const box = $('#rosterPetForm');
+    box.hidden = false;
+    function paintCoats(species, selectedCoat) {
+      const map = species === 'dog' ? DOG_COATS : CAT_COATS;
+      const chosen = Object.hasOwn(map, selectedCoat) ? selectedCoat : Object.keys(map)[0];
+      $('#pfCoats').innerHTML = Object.entries(map)
+        .map(([k, v]) => `<label title="${v.label}"><input type="radio" name="pfCoat" value="${k}" ${chosen === k ? 'checked' : ''}><i style="background:${v.swatch}"></i><span>${v.label}</span></label>`)
+        .join('');
+    }
+    box.innerHTML = `
+      <h4>${item ? '编辑宠物' : '新增 3D 宠物'}</h4>
+      <div class="rosterGrid2">
+        <label class="modelField">名字<input id="pfName" maxlength="16" placeholder="例如：大橘 / 旺财 / 团子" value="${esc(cur.name)}"></label>
+        <div class="rosterPickRow"><span>宠物种类</span><div class="residentOptions">
+          <label><input type="radio" name="pfSpecies" value="cat" ${cur.species === 'cat' ? 'checked' : ''}><span>3D 猫咪</span></label>
+          <label><input type="radio" name="pfSpecies" value="dog" ${cur.species === 'dog' ? 'checked' : ''}><span>3D 小狗</span></label>
+        </div></div>
+      </div>
+      <div class="rosterPickRow"><span>毛色花纹</span><div id="pfCoats" class="rosterSwatches"></div></div>
+      <div class="rosterPickRow"><span>体型</span><div class="residentOptions">${Object.entries(PET_SIZES)
+        .map(([k, v]) => `<label><input type="radio" name="pfSize" value="${k}" ${cur.size === k ? 'checked' : ''}><span>${v.label}</span></label>`)
+        .join('')}</div></div>
+      <div class="modelActions"><button type="button" id="pfSave">${item ? '保存修改' : '添加到房间'}</button><button type="button" id="pfCancel" class="rosterGhostBtn">取消</button></div>`;
+    paintCoats(cur.species, cur.coat);
+    box.querySelectorAll('input[name="pfSpecies"]').forEach((el) => {
+      el.onchange = () => paintCoats(el.value, '');
+    });
+    $('#pfName').focus();
+    $('#pfCancel').onclick = () => { box.hidden = true; editingPetId = null; };
+    $('#pfSave').onclick = async () => {
+      const species = box.querySelector('input[name="pfSpecies"]:checked')?.value || 'cat';
+      const payload = {
+        name: $('#pfName').value.trim(),
+        species,
+        coat: box.querySelector('input[name="pfCoat"]:checked')?.value || (species === 'dog' ? 'shiba' : 'bluewhite'),
+        size: box.querySelector('input[name="pfSize"]:checked')?.value || 'normal',
+      };
+      try {
+        if (editingPetId) await rosterStore.updatePet(editingPetId, payload);
+        else await rosterStore.addPet(payload);
+        box.hidden = true;
+        editingPetId = null;
+        $('#petsNotice').textContent = item ? '已更新宠物信息并同步至 3D 场景。' : '已新增 3D 宠物。';
+        renderPetsList();
+      } catch (err) {
+        $('#petsNotice').textContent = err.message || '保存失败。';
+      }
+    };
+  }
+
+  $('#rosterAddRes').onclick = () => openResidentForm(null);
+  $('#rosterAddPet').onclick = () => openPetForm(null);
+  $('#rosterResetRes').onclick = async () => {
+    if (typeof rosterStore === 'undefined') return;
+    $('#rosterResForm').hidden = true;
+    await rosterStore.resetResidents();
+    $('#peopleNotice').textContent = '已恢复默认人物（我）。';
+    renderPeopleList();
+  };
+  $('#rosterResetPet').onclick = async () => {
+    if (typeof rosterStore === 'undefined') return;
+    $('#rosterPetForm').hidden = true;
+    await rosterStore.resetPets();
+    $('#petsNotice').textContent = '已恢复默认宠物（灿灿）。';
+    renderPetsList();
+  };
+  peoplePage.addEventListener('click', async (e) => {
+    const resFocus = e.target.closest('[data-res-focus]');
+    if (resFocus) {
+      closeDrawer();
+      camera?.focusResident?.(resFocus.dataset.resFocus);
+      return;
+    }
+    const resEdit = e.target.closest('[data-res-edit]');
+    if (resEdit) {
+      const item = rosterStore.residents.find((r) => r.id === resEdit.dataset.resEdit);
+      if (item) openResidentForm(item);
+      return;
+    }
+    const resDel = e.target.closest('[data-res-del]');
+    if (resDel) {
+      await rosterStore.removeResident(resDel.dataset.resDel);
+      $('#rosterResForm').hidden = true;
+      $('#peopleNotice').textContent = rosterStore.residents.length ? '已移除该人物。' : '已移除所有人物，灯光与窗帘已切换为立即执行。';
+      renderPeopleList();
+    }
+  });
+  petsPage.addEventListener('click', async (e) => {
+    const petFocus = e.target.closest('[data-pet-focus]');
+    if (petFocus) {
+      closeDrawer();
+      camera?.focusPet?.(petFocus.dataset.petFocus);
+      return;
+    }
+    const petEdit = e.target.closest('[data-pet-edit]');
+    if (petEdit) {
+      const item = rosterStore.pets.find((p) => p.id === petEdit.dataset.petEdit);
+      if (item) openPetForm(item);
+      return;
+    }
+    const petDel = e.target.closest('[data-pet-del]');
+    if (petDel) {
+      await rosterStore.removePet(petDel.dataset.petDel);
+      $('#rosterPetForm').hidden = true;
+      $('#petsNotice').textContent = '已移除该宠物。';
+      renderPetsList();
+    }
+  });
+  if (typeof rosterStore !== 'undefined') {
+    rosterStore.subscribe(() => {
+      if (!peoplePage.hidden) renderPeopleList();
+      if (!petsPage.hidden) renderPetsList();
+    });
+  }
+
+  async function showSettingsPage(page = 'general') {
+    const tab = page === true ? 'model' : page === false ? 'general' : page;
+    const pages = {
+      general: [generalPage, generalTab],
+      people: [peoplePage, peopleTab],
+      pets: [petsPage, petsTab],
+      voice: [voicePage, voiceTab],
+      model: [modelPage, modelTab],
+    };
+    for (const [key, [el, btn]] of Object.entries(pages)) {
+      el.hidden = key !== tab;
+      btn.setAttribute('aria-selected', String(key === tab));
+    }
+    if (tab !== 'people') stopResidentPreview();
+    if (tab === 'people') {
+      $('#peopleNotice').textContent = '';
+      $('#rosterResForm').hidden = true;
+      renderPeopleList();
+    } else if (tab === 'pets') {
+      $('#petsNotice').textContent = '';
+      $('#rosterPetForm').hidden = true;
+      renderPetsList();
+    } else if (tab === 'model') {
       await modelCommand.ready();
       paintModelForm(modelCommand.settings());
     }
   }
-  generalTab.onclick = () => showSettingsPage(false);
-  modelTab.onclick = () => showSettingsPage(true);
+  generalTab.onclick = () => showSettingsPage('general');
+  peopleTab.onclick = () => showSettingsPage('people');
+  petsTab.onclick = () => showSettingsPage('pets');
+  voiceTab.onclick = () => showSettingsPage('voice');
+  modelTab.onclick = () => showSettingsPage('model');
   $('#modelApiKey').oninput = () => {
     if ($('#modelApiKey').value) keyCleared = false;
   };
@@ -289,6 +771,7 @@ function createResidentUI() {
   let closing = false;
   function closeDrawer() {
     if (!dialog.open || closing) return;
+    stopResidentPreview();
     closing = true;
     dialog.classList.add('residentClosing');
     const finish = () => { if (!dialog.open) return; dialog.close(); dialog.classList.remove('residentClosing'); closing = false; };
@@ -322,9 +805,14 @@ function createResidentUI() {
       dialog.close();
       camera.resident.watch();
     } else {
-      notice.textContent = prefs.auto
-        ? '正在处理任务，请稍后再试。'
-        : '请先开启「自主生活」，再选择日常。';
+      notice.textContent =
+        typeof rosterStore !== 'undefined' && !rosterStore.residents.length
+          ? '当前房间没有人物，请先在「人物管理」中新增人物。'
+          : button.dataset.activity === 'play' && typeof rosterStore !== 'undefined' && !rosterStore.pets.length
+            ? '当前房间没有宠物，请先在「宠物管理」中新增宠物。'
+            : prefs.auto
+              ? '正在处理任务，请稍后再试。'
+              : '请先开启「自主生活」，再选择日常。';
       notice.scrollIntoView({ block: 'nearest' });
     }
   };
@@ -364,10 +852,12 @@ function createResidentUI() {
       }
     }
     if (!changed || changed === 'mode') {
-      $('#residentModeNote').textContent =
-        prefs.mode === 'actor'
-          ? '我会走到开关或窗边，亲手操作灯光和窗帘。'
-          : '灯光和窗帘立即响应，不用等我走过去。';
+      const noResidents = typeof rosterStore !== 'undefined' && !rosterStore.residents.length;
+      $('#residentModeNote').textContent = noResidents
+        ? '当前房间暂无人物，灯光与窗帘会自动立即生效；新增人物后恢复人物走动执行。'
+        : prefs.mode === 'actor'
+          ? '主执行人物会走到开关或窗边，亲手操作灯光和窗帘。'
+          : '灯光和窗帘立即响应，不用等人物走过去。';
     }
     notice.textContent = '';
     if (changed === 'hints' || changed === 'magic') syncEffects();
@@ -375,27 +865,12 @@ function createResidentUI() {
   }
 
   // Only projection moves every frame. Keep the text nodes and particles stable.
-  let lastRoom,
-    lastStatus,
-    lastQueue,
-    lastBusy,
-    bubble = '',
+  let bubble = '',
     effect = '',
     px,
     py,
     shown = false;
-  function update({ room, status, queue = 0, busy = false, bubble: text = '', effect: fx = '' }) {
-    if (lastRoom !== room) roomLabel.textContent = lastRoom = room;
-    if (lastStatus !== status) statusLabel.textContent = lastStatus = status;
-    if (lastQueue !== queue) {
-      lastQueue = queue;
-      queueLabel.hidden = !queue;
-      queueLabel.textContent = queue ? `队列 ${queue}` : '';
-    }
-    if (lastBusy !== busy) {
-      lastBusy = busy;
-      find.classList.toggle('residentBusy', busy);
-    }
+  function update({ bubble: text = '', effect: fx = '' }) {
     if (bubble === text && effect === fx) return;
     bubble = text;
     effect = fx;
@@ -417,8 +892,6 @@ function createResidentUI() {
     gold.append(spark);
   }
   function project(x, y, visible) {
-    // Tracking is entered explicitly through the resident controls.
-    showTracking(manual || scene.classList.contains('withResident'));
     shown = visible && Number.isFinite(x) && Number.isFinite(y);
     const hide = !shown || (thought.hidden && gold.hidden);
     if (projection.hidden === hide && px === x && py === y) return;
@@ -501,6 +974,25 @@ function createResidentUI() {
       case 'magic':
         [660, 880, 1109, 1320].forEach((n, i) => tone(n, n, 0.59, 0.18, i * 0.076));
         break;
+      case 'bell': {
+        // Metallic cat-wand jingle bell: bright inharmonic brass partials in two brisk shakes.
+        const base = 2850 + Math.random() * 240;
+        const hits = [0, 0.11, 0.24, 0.42];
+        const partials = [
+          [1, 0.14, 0.22],
+          [1.013, 0.11, 0.2],
+          [1.56, 0.09, 0.14],
+          [2.14, 0.07, 0.1],
+          [2.78, 0.05, 0.07],
+        ];
+        for (const h of hits) {
+          const j = 0.98 + Math.random() * 0.04;
+          for (const [ratio, lvl, dur] of partials) {
+            tone(base * ratio * j, base * ratio * j * 0.996, dur, lvl, h);
+          }
+        }
+        break;
+      }
       case 'pull': {
         if (!noise) {
           noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.48), ac.sampleRate);

@@ -29,20 +29,41 @@ function createResidentHead(gl) {
     acetate = 5,
     lens = 6;
 
-  function sculpt() {
+  // Shared skull datum (in mm) used by both the base head and all 7 3D hairstyle meshes.
+  function skull(a, b, face) {
+    const s = sin(b),
+      z = -9 + 159 * s,
+      c = cos(a);
+    const w = pow(max(0, 1 - pow(abs(s), 2.38)), 0.465);
+    const jaw = smooth(-18, -158, z),
+      taper = 1 - 0.23 * jaw - 0.095 * smooth(-111, -166, z);
+    const y = (134 - 2.8 * bell((z + 77) / 27)) * w * taper * sin(a);
+    const x0 = -5 + 32 * smooth(-48, -171, z);
+    const power = c > 0 ? 2.42 : 2.13;
+    let x = x0 + (c > 0 ? 134 : -132) * w * pow(max(0, 1 - pow(abs(sin(a)), power)), 1 / power);
+    if (face && c > 0.24) {
+      const side = abs(y);
+      const nose = 14.1 * bell(y / 13.8, (z + 44) / 10.7) + 8.2 * bell(y / 12, (z + 28) / 27);
+      const cheeks =
+        1.2 * bell((side - 76) / 32, (z + 37) / 22) - 3.6 * bell((side - 82) / 32, (z + 86) / 28);
+      const lids =
+        3.1 * bell((side - 54) / 26, (z + 12) / 20) - 1.9 * bell((side - 54) / 34, (z + 6) / 34);
+      const muzzle = 4.5 * bell(y / 39, (z + 83) / 19) + 1.8 * bell(y / 31, (z + 126) / 21);
+      x += smooth(0.24, 0.55, c) * (nose + cheeks + lids + muzzle);
+    }
+    return [x, y, z];
+  }
+
+  function makePatcher() {
     const vertices = [],
       indices = [],
       far = [];
-    // Each patch supplies a position and two local material coordinates. Take
-    // smooth normals across wrapped seams, using the adjacent ring at a pole.
     function patch(kind, nu, nv, sample, flip = false) {
       const start = vertices.length / 9,
         row = nu + 1,
         points = [];
       for (let j = 0; j <= nv; j++)
         for (let i = 0; i <= nu; i++) points.push(sample(i / nu, j / nv));
-      // At room scale, reuse the same vertices, omitting intermediate rings.
-      // Keep all the eyewire curves and the hairline's first two rows.
       const dx = kind === skin || kind === crop ? 4 : kind <= lock || nu === 8 ? 2 : 1;
       const dy = kind === skin || kind === crop ? 4 : kind === ear || kind === lock ? 3 : 1;
       for (let j = 0; j < nv; j += kind === crop && j < 2 ? 1 : dy) {
@@ -72,109 +93,6 @@ function createResidentHead(gl) {
           }
         }
     }
-    // A lean, tapered jaw with high cheekbones and a defined chin. Retain a
-    // common scalp datum for both the clipped sides and the longer top hair.
-    function skull(a, b, face) {
-      const s = sin(b),
-        z = -9 + 159 * s,
-        c = cos(a);
-      const w = pow(max(0, 1 - pow(abs(s), 2.38)), 0.465);
-      // Cheek to chin: a straighter, receding line rather than a round arc.
-      const jaw = smooth(-18, -158, z),
-        taper = 1 - 0.23 * jaw - 0.095 * smooth(-111, -166, z);
-      const y = (134 - 2.8 * bell((z + 77) / 27)) * w * taper * sin(a);
-
-      const x0 = -5 + 32 * smooth(-48, -171, z);
-      const power = c > 0 ? 2.42 : 2.13;
-      let x = x0 + (c > 0 ? 134 : -132) * w * pow(max(0, 1 - pow(abs(sin(a)), power)), 1 / power);
-      if (face && c > 0.24) {
-        const side = abs(y);
-        // The nose is part of the face, not an attached ball. The broad base
-        // blends into the cheeks while the smaller, lifted tip catches light.
-        const nose = 14.1 * bell(y / 13.8, (z + 44) / 10.7) + 8.2 * bell(y / 12, (z + 28) / 27);
-        const cheeks =
-          1.2 * bell((side - 76) / 32, (z + 37) / 22) - 3.6 * bell((side - 82) / 32, (z + 86) / 28);
-        const lids =
-          3.1 * bell((side - 54) / 26, (z + 12) / 20) - 1.9 * bell((side - 54) / 34, (z + 6) / 34);
-        const muzzle = 4.5 * bell(y / 39, (z + 83) / 19) + 1.8 * bell(y / 31, (z + 126) / 21);
-        x += smooth(0.24, 0.55, c) * (nose + cheeks + lids + muzzle);
-      }
-      return [x, y, z];
-    }
-    // Extra samples at the front and around the nose, fewer on the occiput.
-    patch(skin, 112, 68, (u, v) => {
-      const a = tau * (u - 0.5),
-        b = PI * (v - 0.5);
-      return skull(a - 0.59 * sin(a), b - 0.19 * sin(2 * b) - 0.11 * cos(b) ** 2, true);
-    });
-    for (const d of [-1, 1]) {
-      // Rolled helix with an inset, peach-tinted bowl and a plump earlobe.
-      patch(
-        ear,
-        32,
-        24,
-        (u, v) => {
-          const a = u * tau,
-            b = PI * (v - 0.5),
-            h = sin(b),
-            t = cos(b) * sin(a),
-            f = cos(b) * cos(a);
-          const bowl = bell((t - 0.13) / 0.54, (h - 0.06) / 0.6) * smooth(0, 0.7, f);
-          const x = 19 * f - 11 * bowl,
-            y = 28 * t * (1 + 0.11 * h) + 3 * h;
-          return [
-            14 + 0.81 * x - 0.586 * y - 5 * h,
-            d * (130 + 0.586 * x + 0.81 * y),
-            -29 + 39 * h,
-            bowl,
-            t,
-          ];
-        },
-        d < 0,
-      );
-    }
-
-    // A continuous two-block cut. The soft part is a groove running back
-    // from the forehead; the temples, nape and crown share one silhouette.
-    const partY = (x) => -21 - 0.12 * x;
-    const line = (a) => {
-      const q = abs(a);
-      return (
-        76 +
-        25 * bell((a + 0.273) / 0.28) -
-        8 * bell((a - 0.34) / 0.39) -
-        82 * smooth(0.67, 1.25, q) +
-        15 * smooth(1.27, 1.53, q) -
-        94 * smooth(1.51, 2.9, q)
-      );
-    };
-    function hair(a, t) {
-      const z = line(a),
-        b = mix(asin((z + 9) / 159), PI / 2, t);
-      const [x, y, h] = skull(a, b, false),
-        w = cos(b);
-      const k = smooth(0, 0.14, t),
-        long = smooth(-11, 92, h),
-        top = smooth(30, 145, h);
-      const side = smooth(0.24, 0.94, abs(sin(a))),
-        front = smooth(0, 0.95, cos(a));
-      const groove = bell((y - partY(x)) / 14) * smooth(-68, 50, x);
-      const vol = 4 + long * (12 + 8 * side + 7 * front) + 5 * side * bell((h - 60) / 38);
-      const r = mix(-4, vol, k) * w;
-      return [
-        x + r * cos(a),
-        y + r * sin(a),
-        h + sin(b) * mix(-6, 4 + 10 * top + 4 * front * w + 2.8 * (y / 110) - 7 * groove, k),
-      ];
-    }
-    patch(crop, 144, 48, (u, v) => {
-      const a = (u - 0.5) * tau,
-        p = hair(a, v);
-      return [...p, p[2] - line(a), cos(a)];
-    });
-    // Place a flattened section perpendicular to a swept centreline. The
-    // surface normal follows the skull, so a curled end doesn't twist at
-    // its lowest point. Width and depth are authored separately per knot.
     function sweep(nodes, seed) {
       const last = nodes.length - 1;
       function sample(t) {
@@ -215,232 +133,44 @@ function createResidentHead(gl) {
         return [...pos, edge, v + seed * 0.019];
       });
     }
-    // Left: the longer bank folds away from the part then curls back at
-    // the brow. Right: a shorter sweep leaves the other brow exposed.
-    const banks = [
-      [
-        [29, -23, 144, 2, 1],
-        [68, 7, 151, 25, 10],
-        [90, 68, 128, 27, 12],
-        [79, 115, 88, 24, 11],
-        [61, 135, 45, 9, 5],
-        [53, 132, 23, 0.2, 0.2],
-      ],
-      [
-        [46, -27, 134, 1, 1],
-        [92, 7, 145, 25, 11],
-        [120, 62, 116, 26, 13],
-        [122, 88, 80, 19, 10],
-        [104, 106, 51, 10, 5],
-        [94, 111, 35, 0.3, 0.2],
-      ],
-      [
-        [54, -28, 130, 1, 1],
-        [105, 6, 139, 24, 12],
-        [134, 51, 106, 27, 12],
-        [137, 68, 76, 19, 10],
-        [128, 81, 53, 9, 5],
-        [116, 94, 46, 0.3, 0.3],
-      ],
-      [
-        [63, -27, 127, 1, 1],
-        [107, -2, 136, 22, 13],
-        [143, 35, 106, 22, 12],
-        [149, 42, 80, 19, 9],
-        [144, 36, 55, 10, 6],
-        [136, 15, 42, 0.3, 0.2],
-      ],
-      [
-        [80, -26, 125, 1, 1],
-        [120, -12, 125, 18, 9],
-        [146, -1, 98, 18, 10],
-        [151, 3, 78, 12, 7],
-        [147, -4, 62, 7, 4],
-        [137, -17, 52, 0.2, 0.2],
-      ],
-      [
-        [70, -22, 129, 1, 1],
-        [112, 20, 130, 13, 7],
-        [144, 51, 91, 13, 7],
-        [145, 54, 65, 7, 4],
-        [137, 46, 46, 0.3, 0.3],
-      ],
-      [
-        [31, -25, 137, 1, 1],
-        [67, -64, 139, 23, 11],
-        [75, -105, 114, 24, 12],
-        [65, -135, 76, 22, 11],
-        [55, -138, 42, 10, 6],
-        [49, -132, 19, 0.3, 0.3],
-      ],
-      [
-        [45, -28, 134, 1, 1],
-        [86, -55, 138, 23, 10],
-        [107, -92, 109, 24, 12],
-        [105, -114, 75, 19, 9],
-        [91, -122, 49, 11, 6],
-        [75, -125, 28, 0.4, 0.3],
-      ],
-      [
-        [61, -25, 126, 1, 1],
-        [101, -58, 131, 21, 11],
-        [126, -80, 102, 20, 11],
-        [129, -91, 76, 18, 9],
-        [122, -97, 56, 8, 5],
-        [114, -102, 40, 0.3, 0.3],
-      ],
-      [
-        [74, -25, 123, 1, 1],
-        [113, -51, 123, 18, 11],
-        [137, -65, 97, 20, 11],
-        [139, -72, 80, 15, 7],
-        [135, -73, 63, 8, 4],
-        [128, -67, 48, 0.3, 0.2],
-      ],
-      [
-        [84, -24, 119, 1, 1],
-        [120, -44, 117, 13, 7],
-        [143, -56, 94, 17, 9],
-        [144, -59, 77, 12, 6],
-        [137, -58, 64, 6, 4],
-        [128, -48, 56, 0.2, 0.2],
-      ],
-    ];
-    for (const [i, bank] of banks.entries()) {
-      // Offset the part, soften the two unequal curls and tuck the fringe
-      // towards the forehead as it reaches the brow.
-      sweep(
-        bank.map(([x, y, z, w, h], j) => {
-          const f = j / (bank.length - 1),
-            k = smooth(68, 148, x);
-          x -= k * (7 + 4 * smooth(0.6, 1, f));
-          y -= k * (8 + 5 * sin(PI * f)) * (1 - smooth(50, 122, abs(y)));
-          z += k * (4 + 3 * sin(i * 2.3)) * smooth(0.6, 1, f);
-          return [x, y, z, w, h];
-        }),
-        i,
-      );
-    }
-    // Small bevels trace the outside of the fringe. The tips follow a
-    // curve into the cut instead of sticking straight out from the face.
-    const folds = [
-      [
-        [60, -26, 139, 1, 1],
-        [101, -13, 140, 10, 5],
-        [132, 6, 117, 12, 6],
-        [147, 21, 86, 11, 5],
-        [139, 19, 60, 6, 3],
-        [133, 6, 46, 0.25, 0.2],
-      ],
-      [
-        [51, -17, 144, 1, 1],
-        [90, 18, 151, 10, 5],
-        [124, 60, 115, 13, 5],
-        [134, 71, 82, 9, 5],
-        [126, 71, 62, 5, 3],
-        [119, 68, 50, 0.2, 0.2],
-      ],
-      [
-        [58, -34, 133, 1, 1],
-        [93, -67, 135, 11, 5],
-        [119, -95, 101, 12, 6],
-        [122, -101, 78, 8, 4],
-        [109, -106, 52, 0.2, 0.2],
-      ],
-      [
-        [55, -32, 134, 2, 1],
-        [103, -52, 134, 10, 5],
-        [128, -68, 109, 9, 4],
-        [139, -72, 85, 7, 3],
-        [131, -65, 64, 0.2, 0.2],
-      ],
-    ];
-    folds.forEach(sweep);
-    // Carry the part across the crown in two fans. Loft is low at the
-    // centre and at the ear, fullest just above the temples.
+    return { vertices, indices, far, patch, sweep };
+  }
+
+  function sculptBase() {
+    const { vertices, indices, far, patch } = makePatcher();
+    patch(skin, 112, 68, (u, v) => {
+      const a = tau * (u - 0.5),
+        b = PI * (v - 0.5);
+      return skull(a - 0.59 * sin(a), b - 0.19 * sin(2 * b) - 0.11 * cos(b) ** 2, true);
+    });
     for (const d of [-1, 1]) {
-      for (let i = 0; i < 8; i++) {
-        const x = 54 - 17 * i,
-          f = i / 7,
-          y = partY(x),
-          dz = 2.6 * cos(i * 1.72) + d * 1.8;
-        sweep(
-          [
-            [x, y, 151 - 0.0026 * x * x, 2, 2],
-            [x + 12, y + 29 * d, 162 - 0.0034 * x * x + dz, 20, 8],
-            [x + 19 - 20 * f, d * 82, 142 - 0.003 * x * x + dz, 25, 11],
-            [x + 13 - 22 * f, d * (126 - 11 * f ** 5), 102 - 0.0036 * x * x + dz, 24, 10],
-            [x + 1 - 16 * f, d * (143 - 20 * f ** 5), 66 - 0.004 * x * x + dz, 17, 8],
-            [
-              x - 16 - 17 * f,
-              d * (124 - 30 * f ** 5),
-              34 - 0.003 * x * x + dz + 6 * sin(i * 2.4),
-              0.25,
-              0.25,
-            ],
-          ],
-          i + d,
-        );
-      }
-    }
-    // A few finer curves follow the main sweep and bridge the part into
-    // the back. They catch light without floating off the main silhouette.
-    for (const d of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        const x = 54 - 26 * i,
-          y = partY(x),
-          z = 5 * cos(2 * i + d);
-        sweep(
-          [
-            [x - 13, y, 147, 1, 1],
-            [x - 9, y + d * 15, 157 - 0.002 * x * x, 11, 5],
-            [x + 7, y + 43 * d, 164 - 0.0031 * x * x + 0.6 * z, 13, 6],
-            [x + 20, y + 68 * d, 148 - 0.0035 * x * x, 11, 4],
-            [x + 27, y + 89 * d, 109 - 0.004 * x * x, 0.2, 0.2],
-          ],
-          i + 10,
-        );
-      }
-    }
-    // A cowlick at the rear of the part blends the two banks into the nape.
-    for (let i = -3; i <= 3; i++) {
-      const y = i * 13;
-      sweep(
-        [
-          [-13, y - 12, 141, 1, 1],
-          [-37, y - 15, 156 - 0.003 * y * y, 15, 7],
-          [-64, y - 12, 151 - 0.004 * y * y, 19, 7],
-          [-95, y + 7, 130 - 0.004 * y * y, 17, 6],
-          [-108, y + 21, 94 - 0.005 * y * y, 0.3, 0.25],
-        ],
-        i + 8,
-      );
-    }
-    // Short overlapping graduation on the back, rooted in the same shell.
-    for (let i = -9; i <= 9; i++) {
-      const j = i / 9,
-        a = PI + j * 1.29,
-        end = 0.24 + 0.03 * abs(j) + 0.035 * cos(i * 3.4);
-      const row = (t, turn, w, h, r) => {
-        const p = hair(a + turn, t),
-          n = unit([p[0], p[1], 0.83 * (p[2] + 9)]);
-        return [...add(p, n, r), w, h];
-      };
-      sweep(
-        [
-          row(0.99, -0.24, 0.5, 0.4, -3),
-          row(0.82, -0.21, 15, 6, 3),
-          row(0.61, -0.088, 20, 7, 3),
-          row((end + 0.56) * 0.5, -0.023, 17, 6, 1),
-          row(end, 0.02, 0.25, 0.25, -3),
-        ],
-        i,
+      patch(
+        ear,
+        32,
+        24,
+        (u, v) => {
+          const a = u * tau,
+            b = PI * (v - 0.5),
+            h = sin(b),
+            t = cos(b) * sin(a),
+            f = cos(b) * cos(a);
+          const bowl = bell((t - 0.13) / 0.54, (h - 0.06) / 0.6) * smooth(0, 0.7, f);
+          const x = 19 * f - 11 * bowl,
+            y = 28 * t * (1 + 0.11 * h) + 3 * h;
+          return [
+            14 + 0.81 * x - 0.586 * y - 5 * h,
+            d * (130 + 0.586 * x + 0.81 * y),
+            -29 + 39 * h,
+            bowl,
+            t,
+          ];
+        },
+        d < 0,
       );
     }
     const bare = indices.length,
       farBare = far.length;
 
-    // Thin swept wire, with a fixed binormal reference across each hinge.
     function tube(kind, count, point, radius, axis = [1, 0, 0]) {
       patch(kind, 8, count, (u, v) => {
         const t = unit(sub(point(v + 0.0001), point(v - 0.0001)));
@@ -462,7 +192,6 @@ function createResidentHead(gl) {
         ];
       });
     }
-    // Each lens and its eyewire use precisely the same curved superellipse.
     function rim(d, t, f = 1) {
       const a = tau * t,
         c = cos(a),
@@ -528,6 +257,271 @@ function createResidentHead(gl) {
     };
   }
 
+  function sculptHair(style = 'parted') {
+    const { vertices, indices, far, patch, sweep } = makePatcher();
+    const partY = (x) => -21 - 0.12 * x;
+    const line = (a) => {
+      const q = abs(a);
+      if (style === 'buzz') {
+        return 82 - 70 * smooth(0.7, 1.3, q) - 82 * smooth(1.5, 2.85, q);
+      }
+      if (style === 'ponytail' || style === 'bun') {
+        return 84 - 72 * smooth(0.68, 1.28, q) - 90 * smooth(1.48, 2.85, q);
+      }
+      return (
+        76 +
+        25 * bell((a + 0.273) / 0.28) -
+        8 * bell((a - 0.34) / 0.39) -
+        82 * smooth(0.67, 1.25, q) +
+        15 * smooth(1.27, 1.53, q) -
+        94 * smooth(1.51, 2.9, q)
+      );
+    };
+    const isTight = style === 'buzz' || style === 'ponytail' || style === 'bun';
+    const volScale = style === 'buzz' ? 0.24 : style === 'short' ? 0.68 : isTight ? 0.56 : 1.0;
+    function hairCap(a, t) {
+      const z = line(a),
+        b = mix(asin(clamp((z + 9) / 159)), PI / 2, t);
+      const [x, y, h] = skull(a, b, false),
+        w = cos(b);
+      const k = smooth(0, 0.14, t),
+        long = smooth(-11, 92, h),
+        top = smooth(30, 145, h);
+      const side = smooth(0.24, 0.94, abs(sin(a))),
+        front = smooth(0, 0.95, cos(a));
+      const groove = style === 'parted' ? bell((y - partY(x)) / 14) * smooth(-68, 50, x) : 0;
+      const vol = (3.5 + long * (12 + 8 * side + 7 * front) + 5 * side * bell((h - 60) / 38)) * volScale;
+      const r = mix(-3, vol, k) * w;
+      return [
+        x + r * cos(a),
+        y + r * sin(a),
+        h + sin(b) * mix(-5, (3.5 + 10 * top + 4 * front * w + 2.5 * (y / 110) - 7 * groove) * volScale, k),
+      ];
+    }
+    patch(crop, 128, 40, (u, v) => {
+      const a = (u - 0.5) * tau,
+        p = hairCap(a, v);
+      return [...p, p[2] - line(a), cos(a)];
+    });
+
+    const banks = [
+      [[29, -23, 144, 2, 1], [68, 7, 151, 25, 10], [90, 68, 128, 27, 12], [79, 115, 88, 24, 11], [61, 135, 45, 9, 5], [53, 132, 23, 0.2, 0.2]],
+      [[46, -27, 134, 1, 1], [92, 7, 145, 25, 11], [120, 62, 116, 26, 13], [122, 88, 80, 19, 10], [104, 106, 51, 10, 5], [94, 111, 35, 0.3, 0.2]],
+      [[54, -28, 130, 1, 1], [105, 6, 139, 24, 12], [134, 51, 106, 27, 12], [137, 68, 76, 19, 10], [128, 81, 53, 9, 5], [116, 94, 46, 0.3, 0.3]],
+      [[63, -27, 127, 1, 1], [107, -2, 136, 22, 13], [143, 35, 106, 22, 12], [149, 42, 80, 19, 9], [144, 36, 55, 10, 6], [136, 15, 42, 0.3, 0.2]],
+      [[80, -26, 125, 1, 1], [120, -12, 125, 18, 9], [146, -1, 98, 18, 10], [151, 3, 78, 12, 7], [147, -4, 62, 7, 4], [137, -17, 52, 0.2, 0.2]],
+      [[70, -22, 129, 1, 1], [112, 20, 130, 13, 7], [144, 51, 91, 13, 7], [145, 54, 65, 7, 4], [137, 46, 46, 0.3, 0.3]],
+      [[31, -25, 137, 1, 1], [67, -64, 139, 23, 11], [75, -105, 114, 24, 12], [65, -135, 76, 22, 11], [55, -138, 42, 10, 6], [49, -132, 19, 0.3, 0.3]],
+      [[45, -28, 134, 1, 1], [86, -55, 138, 23, 10], [107, -92, 109, 24, 12], [105, -114, 75, 19, 9], [91, -122, 49, 11, 6], [75, -125, 28, 0.4, 0.3]],
+      [[61, -25, 126, 1, 1], [101, -58, 131, 21, 11], [126, -80, 102, 20, 11], [129, -91, 76, 18, 9], [122, -97, 56, 8, 5], [114, -102, 40, 0.3, 0.3]],
+      [[74, -25, 123, 1, 1], [113, -51, 123, 18, 11], [137, -65, 97, 20, 11], [139, -72, 80, 15, 7], [135, -73, 63, 8, 4], [128, -67, 48, 0.3, 0.2]],
+      [[84, -24, 119, 1, 1], [120, -44, 117, 13, 7], [143, -56, 94, 17, 9], [144, -59, 77, 12, 6], [137, -58, 64, 6, 4], [128, -48, 56, 0.2, 0.2]],
+    ];
+
+    if (style === 'parted' || style === 'short') {
+      const zLift = style === 'short' ? 18 : 0;
+      const wMul = style === 'short' ? 0.78 : 1;
+      for (const [i, bank] of banks.entries()) {
+        sweep(
+          bank.map(([x, y, z, w, h], j) => {
+            const f = j / (bank.length - 1),
+              k = smooth(68, 148, x);
+            x -= k * (7 + 4 * smooth(0.6, 1, f));
+            y -= k * (8 + 5 * sin(PI * f)) * (1 - smooth(50, 122, abs(y)));
+            z += k * (4 + 3 * sin(i * 2.3)) * smooth(0.6, 1, f) + zLift * f;
+            return [x, y, z, w * wMul, h * wMul];
+          }),
+          i,
+        );
+      }
+      if (style === 'parted') {
+        const folds = [
+          [[60, -26, 139, 1, 1], [101, -13, 140, 10, 5], [132, 6, 117, 12, 6], [147, 21, 86, 11, 5], [139, 19, 60, 6, 3], [133, 6, 46, 0.25, 0.2]],
+          [[51, -17, 144, 1, 1], [90, 18, 151, 10, 5], [124, 60, 115, 13, 5], [134, 71, 82, 9, 5], [126, 71, 62, 5, 3], [119, 68, 50, 0.2, 0.2]],
+          [[58, -34, 133, 1, 1], [93, -67, 135, 11, 5], [119, -95, 101, 12, 6], [122, -101, 78, 8, 4], [109, -106, 52, 0.2, 0.2]],
+          [[55, -32, 134, 2, 1], [103, -52, 134, 10, 5], [128, -68, 109, 9, 4], [139, -72, 85, 7, 3], [131, -65, 64, 0.2, 0.2]],
+        ];
+        folds.forEach(sweep);
+      }
+      for (const d of [-1, 1]) {
+        for (let i = 0; i < (style === 'short' ? 6 : 8); i++) {
+          const x = 54 - 17 * i,
+            f = i / 7,
+            y = partY(x),
+            dz = 2.6 * cos(i * 1.72) + d * 1.8;
+          sweep(
+            [
+              [x, y, 151 - 0.0026 * x * x, 2, 2],
+              [x + 12, y + 29 * d, 162 - 0.0034 * x * x + dz, 20 * wMul, 8 * wMul],
+              [x + 19 - 20 * f, d * 82, 142 - 0.003 * x * x + dz, 25 * wMul, 11 * wMul],
+              [x + 13 - 22 * f, d * (126 - 11 * f ** 5), 102 - 0.0036 * x * x + dz + zLift * 0.5, 24 * wMul, 10 * wMul],
+              [x + 1 - 16 * f, d * (143 - 20 * f ** 5), 66 - 0.004 * x * x + dz + zLift * 0.8, 17 * wMul, 8 * wMul],
+              [x - 16 - 17 * f, d * (124 - 30 * f ** 5), 34 - 0.003 * x * x + dz + 6 * sin(i * 2.4) + zLift, 0.25, 0.25],
+            ],
+            i + d,
+          );
+        }
+      }
+      for (let i = -3; i <= 3; i++) {
+        const y = i * 13;
+        sweep(
+          [
+            [-13, y - 12, 141, 1, 1],
+            [-37, y - 15, 156 - 0.003 * y * y, 15 * wMul, 7 * wMul],
+            [-64, y - 12, 151 - 0.004 * y * y, 19 * wMul, 7 * wMul],
+            [-95, y + 7, 130 - 0.004 * y * y, 17 * wMul, 6 * wMul],
+            [-108, y + 21, 94 - 0.005 * y * y + zLift * 0.6, 0.3, 0.25],
+          ],
+          i + 8,
+        );
+      }
+      for (let i = -9; i <= 9; i++) {
+        const j = i / 9,
+          a = PI + j * 1.29,
+          end = (style === 'short' ? 0.34 : 0.24) + 0.03 * abs(j) + 0.035 * cos(i * 3.4);
+        const row = (t, turn, w, h, r) => {
+          const p = hairCap(a + turn, t),
+            n = unit([p[0], p[1], 0.83 * (p[2] + 9)]);
+          return [...add(p, n, r), w * wMul, h * wMul];
+        };
+        sweep(
+          [
+            row(0.99, -0.24, 0.5, 0.4, -3),
+            row(0.82, -0.21, 15, 6, 3),
+            row(0.61, -0.088, 20, 7, 3),
+            row((end + 0.56) * 0.5, -0.023, 17, 6, 1),
+            row(end, 0.02, 0.25, 0.25, -3),
+          ],
+          i,
+        );
+      }
+    } else if (style === 'bob' || style === 'long') {
+      const isLong = style === 'long';
+      const bottomZ = isLong ? -335 : -158;
+      // Full flowing curtain wrapping from left temple around the back to right temple.
+      patch(lock, 96, 32, (u, v) => {
+        // Angle a from 0.92 (front-left) around PI (back) to tau - 0.92 (front-right)
+        const a = mix(0.88, tau - 0.88, u);
+        const sideFront = smooth(0.88, 1.55, a) * smooth(0.88, 1.55, tau - a);
+        const zTop = 152;
+        const zEnd = mix(isLong ? -245 : -142, bottomZ, sideFront);
+        const z = mix(zTop, zEnd, v);
+        const crown = smooth(0, 0.22, v);
+        const flare = isLong ? 14 * sin(v * PI) + 18 * v * v : 20 * sin(v * PI) - 18 * smooth(0.7, 1, v);
+        const baseRx = isLong ? 154 + 14 * v * (1 - cos(a)) * 0.5 : 152;
+        const baseRy = 152 + 8 * smooth(0.2, 0.7, v);
+        const rScale = mix(0.18, 1.0, pow(crown, 0.55));
+        const wave = (isLong ? 7 : 3) * sin(v * 9.5 + a * 3) * smooth(0.25, 0.95, v);
+        const x = -10 + (baseRx * rScale + flare * (1 - 0.5 * abs(sin(a))) + wave) * cos(a) - (isLong ? 34 * v * smooth(0.35, 1, v) : 0);
+        const y = (baseRy * rScale + flare * 0.75 + wave) * sin(a);
+        return [x, y, z, sin(u * tau * 8) * 0.5, v];
+      });
+      // Soft side-swept bangs framing the forehead and cheeks
+      for (const d of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const f = i / 3;
+          sweep(
+            [
+              [12 - 14 * f, d * 10, 152, 4, 3],
+              [84 - 16 * f, d * (44 + 28 * f), 132 - 8 * f, 26, 12],
+              [122 - 22 * f, d * (86 + 26 * f), 86 - 14 * f, 24, 11],
+              [112 - 26 * f, d * (128 + 16 * f), 16 - 24 * f, 20, 10],
+              [82 - 24 * f, d * (138 + 10 * f), isLong ? -145 - 20 * f : -95 - 12 * f, 12, 6],
+              [62 - 20 * f, d * (130 + 6 * f), isLong ? -235 - 15 * f : -140, 0.3, 0.3],
+            ],
+            i + d * 4,
+          );
+        }
+      }
+      // Gentle wispy front fringe across the brow
+      for (let i = -3; i <= 3; i++) {
+        const y0 = i * 24;
+        sweep(
+          [
+            [42, y0 * 0.5, 148, 2, 2],
+            [108, y0 * 0.85, 134 - abs(i) * 4, 18, 8],
+            [144, y0, 96 - abs(i) * 5, 16, 7],
+            [146, y0 * 1.06, 56 - abs(i) * 3, 7, 3.5],
+            [140, y0 * 1.08, 40 - abs(i) * 2, 0.25, 0.25],
+          ],
+          i + 20,
+        );
+      }
+    } else if (style === 'ponytail' || style === 'bun') {
+      // Hair tie ring at the back/top of crown
+      const tiePos = style === 'bun' ? [-110, 0, 112] : [-138, 0, 58];
+      patch(acetate, 20, 10, (u, v) => {
+        const a = u * tau,
+          b = v * tau;
+        const R = 28,
+          r = 9;
+        return [
+          tiePos[0] + r * cos(b),
+          tiePos[1] + (R + r * sin(b)) * cos(a),
+          tiePos[2] + (R + r * sin(b)) * sin(a),
+        ];
+      });
+      if (style === 'ponytail') {
+        // Cascading high ponytail strands
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * tau;
+          const oy = 18 * cos(ang),
+            oz = 16 * sin(ang);
+          sweep(
+            [
+              [-134, oy * 0.6, 58 + oz * 0.6, 12, 8],
+              [-176, oy * 1.25, 52 + oz * 1.1, 24, 13],
+              [-208, oy * 1.65, -24 + oz * 0.8, 27, 14],
+              [-214, oy * 1.5, -124 + oz * 0.5, 22, 11],
+              [-202, oy * 1.0, -214, 11, 6],
+              [-192, oy * 0.5, -264, 0.4, 0.4],
+            ],
+            i + 30,
+          );
+        }
+      } else {
+        // Sculpted full round top/back hair bun
+        patch(lock, 36, 24, (u, v) => {
+          const a = u * tau,
+            b = PI * (v - 0.5);
+          const swirl = 4.5 * sin(a * 4 + b * 3);
+          return [
+            -128 + (54 + swirl) * cos(b) * cos(a),
+            (60 + swirl) * cos(b) * sin(a),
+            128 + (52 + swirl) * sin(b),
+            sin(a * 6) * 0.5,
+            v,
+          ];
+        });
+      }
+      // Soft framing temple wisps
+      for (const d of [-1, 1]) {
+        sweep(
+          [
+            [56, d * 56, 134, 2, 2],
+            [110, d * 94, 96, 13, 6],
+            [116, d * 124, 34, 9, 4.5],
+            [106, d * 128, -28, 4, 2.5],
+            [98, d * 124, -64, 0.25, 0.25],
+          ],
+          d + 50,
+        );
+      }
+    }
+
+    if (vertices.length / 9 > 65535) throw Error('Resident hair index range');
+    const solid = indices.length,
+      farSolid = far.length,
+      firstFar = indices.length;
+    return {
+      vertices: new Float32Array(vertices),
+      indices: new Uint16Array(indices.concat(far)),
+      solid,
+      firstFar,
+      farSolid,
+    };
+  }
+
   const vertexSource = `
     layout(location=0) in vec3 pos;
     layout(location=1) in vec3 normal;
@@ -535,7 +529,7 @@ function createResidentHead(gl) {
     uniform mat4 head;
     uniform vec3 rightV,upV,eyeV,origin;
     uniform bool indoors;
-    uniform float mirror;
+    uniform float mirror, jawWidth;
     uniform vec2 shift;
     out vec3 P,N,R;
     out vec2 uv;
@@ -544,7 +538,7 @@ function createResidentHead(gl) {
       R=pos; N=mat3(head)*normal; kind=int(detail.x+.5); uv=detail.yz;
       // Fit the complete head, including rims, in one common local frame.
       vec3 shaped=pos;
-      shaped.y*=.91;
+      shaped.y*=jawWidth;
       shaped.z+=6.*smoothstep(28.,143.,pos.z)-4.*(1.-smoothstep(-150.,-74.,pos.z));
       P=(head*vec4(.001*shaped,1.)).xyz;
       vec3 q=P;
@@ -561,9 +555,9 @@ function createResidentHead(gl) {
     in vec3 P,N,R;
     in vec2 uv;
     flat in int kind;
-    uniform vec3 eyeV,origin;
+    uniform vec3 eyeV,origin,hairDark,hairLight,skinTint;
     uniform bool indoors,glasses;
-    uniform float mirror,lightLevel,blink,smile,time;
+    uniform float mirror,lightLevel,blink,smile,time,fem,childFactor,elderFactor;
     out vec4 col;
     float bell(vec2 v){return exp(-dot(v,v));}
     float fill(float dist,float aa){return 1.-smoothstep(-aa,aa,dist);}
@@ -612,7 +606,7 @@ function createResidentHead(gl) {
       float x=xy.x, z=xy.y;
       float aa=clamp(.56*max(fwidth(R.y),fwidth(z)),.26,7.);
       float blush=bell((xy-vec2(81.,-50.+smile*4.))/vec2(29.,16.));
-      rgb=mix(rgb,vec3(1.05,.42,.367)*light,(.08+.12*smile)*blush);
+      rgb=mix(rgb,vec3(1.05,.42,.367)*light,(.08+.12*smile+.06*fem+.09*childFactor)*blush);
       rgb+=vec3(.026,.028,.024)*bell((xy-vec2(78.,-45.))/vec2(15.,6.));
       float shadow=bell((xy-vec2(54.,3.))/vec2(34.,24.));
       rgb*=1.-vec3(.053,.097,.113)*shadow;
@@ -631,17 +625,19 @@ function createResidentHead(gl) {
       // Softly bevelled, naturally arched brows, tapered at the temples.
       float b=clamp((x-23.)/69.,0.,1.);
       float brow=30.4+5.6*sin(b*2.44)+1.24*b-3.1*smoothstep(.64,1.,b)+smile*(3.-2.*b)-blink*1.9-.92*sign(R.y);
-      float width=2.97+2.01*sin(3.15*b)-2.68*smoothstep(.63,1.,b);
+      float width=(2.97+2.01*sin(3.15*b)-2.68*smoothstep(.63,1.,b))*(1.-.26*fem-.16*childFactor);
       float dist=length(vec2(x-clamp(x,23.,92.),z-brow))-width;
       dist+=(.135*sin(.8*x-.87*z)+.106*sin(1.3*x-.4*z))*(1.-smoothstep(.4,1.45,aa));
       rgb*=1.-vec3(.103,.15,.14)*fill(dist+z-brow,5.)*fill(dist-2.,4.);
-      rgb=mix(rgb,mix(vec3(.11,.074,.069),vec3(.234,.181,.162),smoothstep(-2.,7.,z-brow))*light,fill(dist,aa));
+      vec3 browCol=mix(vec3(.11,.074,.069),vec3(.42,.41,.44),elderFactor*.65);
+      rgb=mix(rgb,mix(browCol,vec3(.234,.181,.162)+elderFactor*.25,smoothstep(-2.,7.,z-brow))*light,fill(dist,aa));
       // Closed smile and small lip roll. The corners lift more than the centre.
       float len=27.5+8.6*smile, u=min(1.,x/len);
       float mouth=-82.4+(1.68+6.95*smile)*u*u+1.24*R.y/len+.41*cos(u*4.8);
       float cupid=abs(z-mouth-1.7-1.15*sin(4.5*u));
       float satin=bell(vec2(x/21.,(z-mouth+3.7)/3.15));
-      rgb=mix(rgb,vec3(.802,.394,.342)*light,.46*bell(vec2(x/20.,cupid/3.15))+.52*satin);
+      vec3 lipCol=mix(vec3(.802,.394,.342),vec3(.92,.36,.42),fem);
+      rgb=mix(rgb,lipCol*light,(.46+.16*fem)*bell(vec2(x/20.,cupid/3.15))+(.52+.16*fem)*satin);
       float line=length(vec2(max(0.,x-len),z-mouth));
       rgb*=1.-vec3(.046,.112,.094)*bell(vec2(line/5.7,u*.43));
       rgb+=vec3(.086,.065,.053)*bell(vec2(x/17.,(z-mouth+6.)/3.3));
@@ -663,7 +659,7 @@ function createResidentHead(gl) {
       vec3 rgb;
       if(kind<=1){
         float wrap=.68+.342*diff+.066*n.z;
-        rgb=vec3(1.015,.799,.685)*wrap+vec3(.064,.018,.012)*(1.-diff);
+        rgb=skinTint*wrap+vec3(.064,.018,.012)*(1.-diff);
         rgb+=vec3(.125,.114,.111)*rim+vec3(.054,.054,.044)*pow(spec,14.);
         if(kind==1){
           rgb=mix(rgb,vec3(.85,.344,.256)*wrap,.72*uv.x+.16);
@@ -675,7 +671,7 @@ function createResidentHead(gl) {
         }
       }else if(kind<=3){
         float highlight=pow(spec,13.);
-        rgb=mix(vec3(.041,.036,.044),vec3(.133,.114,.117),diff);
+        rgb=mix(hairDark,hairLight,diff);
         if(kind==2){
           float fade=(1.-smoothstep(0.,52.,uv.x))*(1.-smoothstep(.45,.8,uv.y));
           rgb=mix(rgb,vec3(.42,.322,.298)*(.7+.3*diff),fade*.61);
@@ -684,7 +680,8 @@ function createResidentHead(gl) {
         }else{
           float strand=uv.x+.064*sin(uv.y*5.1);
           float fine=sin(27.*strand)+.53*sin(47.*strand+.71);
-          rgb*=.81+.24*(1.-uv.x*uv.x)+.092*fine*(1.-smoothstep(.04,.18,fwidth(strand)));
+          float uEdge=clamp(abs(uv.x),0.,1.);
+          rgb*=.81+.24*(1.-uEdge*uEdge)+.092*fine*(1.-smoothstep(.04,.18,fwidth(strand)));
           rgb+=vec3(.013,.012,.011)*sin(uv.y*3.14159);
         }
         rgb+=vec3(.148,.145,.147)*highlight+vec3(.088,.081,.078)*rim;
@@ -707,15 +704,55 @@ function createResidentHead(gl) {
       col=vec4(rgb*exposure,1.);
     }`;
 
-  const mesh = sculpt();
+  const mesh = sculptBase();
+  const hairGeom = new Map();
+  const hairGpu = new Map();
   let program, vao, vbo, ibo, u;
+  function uploadMesh(m) {
+    const oldVAO = gl.getParameter(gl.VERTEX_ARRAY_BINDING),
+      oldBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    const mv = gl.createVertexArray();
+    gl.bindVertexArray(mv);
+    const mb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, mb);
+    gl.bufferData(gl.ARRAY_BUFFER, m.vertices, gl.STATIC_DRAW);
+    const mi = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mi);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.indices, gl.STATIC_DRAW);
+    for (let i = 0; i < 3; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
+    }
+    gl.bindVertexArray(oldVAO);
+    gl.bindBuffer(gl.ARRAY_BUFFER, oldBuffer);
+    return { vao: mv, vbo: mb, ibo: mi, mesh: m };
+  }
+  function getHairGpu(style) {
+    const key = style || 'parted';
+    let entry = hairGpu.get(key);
+    if (entry) return entry;
+    let geom = hairGeom.get(key);
+    if (!geom) {
+      geom = sculptHair(key);
+      hairGeom.set(key, geom);
+    }
+    entry = uploadMesh(geom);
+    hairGpu.set(key, entry);
+    return entry;
+  }
   function context() {
     if (program && gl.isProgram(program)) {
       gl.deleteVertexArray(vao);
       gl.deleteBuffer(vbo);
       gl.deleteBuffer(ibo);
+      for (const h of hairGpu.values()) {
+        gl.deleteVertexArray(h.vao);
+        gl.deleteBuffer(h.vbo);
+        gl.deleteBuffer(h.ibo);
+      }
       gl.deleteProgram(program);
     }
+    hairGpu.clear();
     program = gl.createProgram();
     function compile(type, source) {
       const shader = gl.createShader(type);
@@ -732,26 +769,14 @@ function createResidentHead(gl) {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS))
       throw Error(gl.getProgramInfoLog(program));
     u = Object.fromEntries(
-      'head rightV upV eyeV origin shift indoors mirror lightLevel blink smile time glasses'
+      'head rightV upV eyeV origin shift indoors mirror lightLevel blink smile time glasses hairDark hairLight skinTint jawWidth fem childFactor elderFactor'
         .split(' ')
         .map((key) => [key, gl.getUniformLocation(program, key)]),
     );
-    const oldVAO = gl.getParameter(gl.VERTEX_ARRAY_BINDING),
-      oldBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
-    vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    vbo = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-    ibo = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-    for (let i = 0; i < 3; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
-    }
-    gl.bindVertexArray(oldVAO);
-    gl.bindBuffer(gl.ARRAY_BUFFER, oldBuffer);
+    const uploaded = uploadMesh(mesh);
+    vao = uploaded.vao;
+    vbo = uploaded.vbo;
+    ibo = uploaded.ibo;
   }
   context();
   function draw(optics, mode, matrix, info = {}) {
@@ -781,6 +806,13 @@ function createResidentHead(gl) {
     gl.uniform1f(u.smile, clamp(info.smile || 0));
     gl.uniform1f(u.time, info.t || 0);
     gl.uniform1i(u.glasses, glasses);
+    gl.uniform3fv(u.hairDark, info.hairDark || [0.041, 0.036, 0.044]);
+    gl.uniform3fv(u.hairLight, info.hairLight || [0.133, 0.114, 0.117]);
+    gl.uniform3fv(u.skinTint, info.skinTint || [1.015, 0.799, 0.685]);
+    gl.uniform1f(u.jawWidth, Number.isFinite(info.jawWidth) ? info.jawWidth : 0.91);
+    gl.uniform1f(u.fem, clamp(info.fem || 0));
+    gl.uniform1f(u.childFactor, clamp(info.childFactor || 0));
+    gl.uniform1f(u.elderFactor, clamp(info.elderFactor || 0));
     const { origin, eye, right } = optics;
     const depthToHead = optics.inside
       ? (origin[0] - matrix[12]) * eye[0] +
@@ -796,7 +828,18 @@ function createResidentHead(gl) {
         ? mesh.solid
         : mesh.bare;
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, distant ? mesh.firstFar * 2 : 0);
+    // Draw the selected 3D hairstyle mesh on top of the scalp before translucent lenses.
+    const hairEntry = getHairGpu(info.hairStyle);
+    gl.bindVertexArray(hairEntry.vao);
+    const hm = hairEntry.mesh;
+    gl.drawElements(
+      gl.TRIANGLES,
+      distant ? hm.farSolid : hm.solid,
+      gl.UNSIGNED_SHORT,
+      distant ? hm.firstFar * 2 : 0,
+    );
     if (glasses && !distant) {
+      gl.bindVertexArray(vao);
       const sr = gl.getParameter(gl.BLEND_SRC_RGB),
         dr = gl.getParameter(gl.BLEND_DST_RGB);
       const sa = gl.getParameter(gl.BLEND_SRC_ALPHA),

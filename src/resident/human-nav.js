@@ -139,9 +139,25 @@ function createHumanNav(model) {
   stop('curtain2', gate(mom, 1.28, 5.46), north, { target: [1.28, 4.549, 2.734], side: -1 });
 
   const couch = gate(lounge, 6.41, 3.217);
-  stop('sofa', couch, south, { seat: [5.84, 3.217, .558] });
+  stop('sofa', couch, south, {
+    seat: [5.84, 3.217, .558],
+    edgeStand: [6.26, 3.217, 0],
+    edgeSeat: [5.92, 3.217, .558],
+    edgeYaw: east,
+  });
   stop('tv', couch, east, { seat: [5.84, 3.217, .558] });
-  stop('sleep', gate(main, 3.92, 4.43), east, { seat: [3.14, 3.53, .72] });
+  stop('sleep', gate(main, 3.92, 4.43), east, {
+    seat: [3.14, 3.53, .72],
+    edgeStand: [3.55, 4.24, 0],
+    edgeSeat: [3.55, 3.96, .68],
+    edgeYaw: south,
+  });
+  stop('sleepGuest', gate(mom, 1.50, 5.48), north, {
+    seat: [1.02, 6.78, .73],
+    edgeStand: [1.24, 5.66, 0],
+    edgeSeat: [1.24, 5.94, .68],
+    edgeYaw: north,
+  });
   stop('clean', sweep, north);
   stop('computer', gate(balcony, 6.24, 1.50), west, {
     seat: [6.185, .899, .682], target: [5.65, .90, .851],

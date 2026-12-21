@@ -38,7 +38,16 @@ function createResidentView(scene, model, life, kitty, ui, wake) {
     dt = 0.016,
     center = null,
     lastTime = 0;
-  const s = life.s;
+  let targetLife = life;
+  const isPetFocused = () => !!kitty?.focus;
+  const leavePets = () => kitty?.leave?.();
+  function setTarget(nextLife) {
+    if (targetLife === nextLife) return;
+    targetLife = nextLife || null;
+    prior = '';
+    center = null;
+    if (!targetLife && (manual || tracking)) dismiss();
+  }
   function free(p, a, e) {
     const dx = cos(a) * cos(e),
       dy = sin(a) * cos(e),
@@ -94,8 +103,21 @@ function createResidentView(scene, model, life, kitty, ui, wake) {
     active(false);
   }
   function toggle() {
+    if (!targetLife) return dismiss();
     if (manual || tracking) return dismiss();
-    kitty.leave();
+    leavePets();
+    manual = true;
+    zoom = 1;
+    pitch = 0.16;
+    prior = '';
+    ui.setFocused(true);
+    wake();
+  }
+  function focusOn(nextLife) {
+    if (!nextLife) return dismiss();
+    if (targetLife === nextLife && (manual || tracking)) return dismiss();
+    setTarget(nextLife);
+    leavePets();
     manual = true;
     zoom = 1;
     pitch = 0.16;
@@ -116,11 +138,12 @@ function createResidentView(scene, model, life, kitty, ui, wake) {
     true,
   );
   function lens(w, h, head) {
-    if (kitty.focus || review || tour) {
+    if (!targetLife || isPetFocused() || review || tour) {
       if (tracking) dismiss();
       return null;
     }
-    const magic = life.magic && ['call', 'gesture'].includes(life.phase);
+    const s = targetLife.s;
+    const magic = targetLife.magic && ['call', 'gesture'].includes(targetLife.phase);
     active(manual);
     if (!tracking) return null;
     const prone = ['sofa', 'sleep'].includes(s.action) && s.weight > 0.42,
@@ -181,10 +204,14 @@ function createResidentView(scene, model, life, kitty, ui, wake) {
     return { a: PI / 2 - yaw, e, origin, sy, resident: true };
   }
   function project(frame, head) {
-    if (!head) return;
+    if (!head || !targetLife) {
+      ui.project(0, 0, false);
+      return;
+    }
+    const s = targetLife.s;
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const p = [head[0], head[1], head[2] + 0.21];
-    if (life.phase === 'answer') {
+    if (targetLife.phase === 'answer') {
       p[0] = 3.52;
       p[1] = 5.57;
       p[2] = 1.58;
@@ -194,15 +221,17 @@ function createResidentView(scene, model, life, kitty, ui, wake) {
     const x = (1 + dot(rel, frame.right) / z + (frame.inside ? 0 : frame.shift[0])) * frame.w * 0.5,
       y = (1 - dot(rel, frame.up) / z - (frame.inside ? 0 : frame.shift[1])) * frame.h * 0.5;
     if (tracking && s.bubble) {
-      ui.project(clamp(x, 100, frame.w - 100), clamp(y, 52, frame.h * 0.65), !kitty.focus);
+      ui.project(clamp(x, 100, frame.w - 100), clamp(y, 52, frame.h * 0.65), !isPetFocused());
       return;
     }
-    ui.project(x, y, z > 0.04 && x >= 0 && x <= frame.w && y > -80 && y <= frame.h && !kitty.focus);
+    ui.project(x, y, z > 0.04 && x >= 0 && x <= frame.w && y > -80 && y <= frame.h && !isPetFocused());
   }
   return {
     lens,
     project,
     toggle,
+    focusOn,
+    setTarget,
     dismiss,
     get manual() {
       return manual;
