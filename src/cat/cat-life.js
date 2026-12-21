@@ -180,7 +180,9 @@ function createCatLife(walk, clearance, random = Math.random) {
       energy = clamp(energy - dt * (m.kind === 'zoom' ? 0.064 : 0.009));
       if (walk.stopped) {
         memory[m.kind] = time;
-        idle(m.kind === 'zoom' ? range(0.18, 1.14) : range(0.38, 2.44));
+        const hold = commandHold;
+        commandHold = 0;
+        idle(hold || (m.kind === 'zoom' ? range(0.18, 1.14) : range(0.38, 2.44)));
       }
       return;
     }
@@ -227,12 +229,40 @@ function createCatLife(walk, clearance, random = Math.random) {
       m.ballZ = 0.041 + m.bounce * Math.abs(Math.sin(2 * Math.PI * u)) * (1 - u);
     }
   }
+  let commandHold = 0;
   reset();
   return {
     m,
     step,
     reset,
     wakeUp,
+    goToSleep() {
+      release = false;
+      commandHold = 0;
+      walk.stop();
+      m.ceiling = 1;
+      begin('sleep', false);
+    },
+    roam() {
+      release = false;
+      commandHold = 0;
+      if (m.span) wakeUp();
+      m.ceiling = 1;
+      begin('trot', false);
+    },
+    commandMove(fn, holdSec = 16) {
+      release = false;
+      const ok = fn();
+      if (ok) {
+        commandHold = holdSec;
+        m.kind = 'trot';
+        m.age = 0;
+        m.span = 0;
+        m.weight = 0;
+        m.stretch = 0;
+      }
+      return ok;
+    },
     reserve() {
       release = false;
       if (m.span) wakeUp();

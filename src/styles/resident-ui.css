@@ -242,64 +242,134 @@ label.residentRow,
 #residentDialog #residentNotice:empty {
   margin: 0;
 }
-#residentFind {
+#rosterHud {
   position: absolute;
   z-index: 3;
   top: 62px;
   left: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+#rosterHud::-webkit-scrollbar {
+  display: none;
+}
+#rosterHud[hidden],
+#petHudList:empty,
+#residentHudList:empty {
+  display: none;
+}
+#petHudList,
+#residentHudList {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 7px;
+  pointer-events: none;
+}
+#rosterHud .petPill,
+#rosterHud .residentPill,
+#rosterHud #catFind,
+#rosterHud #residentFind {
+  position: relative;
+  top: auto;
+  left: auto;
+  inset: auto;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border: 1px solid #fff3;
   background: #201f2ce8;
   backdrop-filter: blur(15px);
   border-radius: 40px;
-  padding: 4px 12px 4px 4px;
+  padding: 4px 13px 4px 4px;
   box-shadow: 0 3px 13px #09081026;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.23;
+  color: var(--text);
   text-align: left;
+  cursor: pointer;
   touch-action: manipulation;
 }
-#residentFind:hover {
+.petPill:hover,
+.residentPill:hover {
   background: #393948f2;
 }
-#residentFind[aria-pressed='true'],
-.withResident #residentFind {
+.petPill[aria-expanded='true'],
+.residentPill[aria-pressed='true'] {
   border-color: var(--violet);
   background: #322949ef;
 }
-#residentFind .residentPortrait {
+.petPill img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 24%;
+  flex: none;
+  border: 1.5px solid #ffffff44;
+}
+.petPill > span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.petPill small {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: #dbd2ee;
+  margin-top: 2px;
+}
+.residentPill .residentPortrait {
   border-radius: 50%;
   background: linear-gradient(145deg, #f8eedc, #b6a5da);
   object-fit: cover;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px #d0baff80;
+  flex: none;
+  border: 2px solid #d0baff80;
+  box-shadow: 0 0 0 1px #d0baff44;
+}
+.residentSvgAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.residentSvgAvatar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .residentInfo small {
   font-size: 10.5px;
   font-weight: 400;
   color: #dbd2ee;
 }
-#residentRoom::before {
+.resRoom::before {
   content: ' · ';
 }
-#residentRoom:empty::before {
+.resRoom:empty::before {
   content: none;
 }
-#residentStatus {
+.resStatus {
   display: block;
   margin-top: 2px;
 }
-#residentQueue {
+.resQueue {
   color: var(--gold);
   font-size: 10px;
   font-weight: 500;
   margin-left: 6px;
   font-style: normal;
 }
-.residentBusy #residentStatus {
+.residentBusy .resStatus {
   color: #ffdfa8;
 }
 .residentLocate {
@@ -403,19 +473,26 @@ label.residentRow,
   }
 }
 @media (max-width: 610px) {
-  #residentFind {
+  #rosterHud {
     left: 5px;
     top: 46px;
+    gap: 5px;
+  }
+  .petPill,
+  .residentPill {
     gap: 5px;
     padding: 3px 9px 3px 3px;
     font-size: 11px;
   }
-  #residentFind .residentPortrait {
+  .petPill img,
+  .petPill .catAvatarBadge,
+  .residentPill .residentPortrait {
     width: 27px;
     height: 27px;
   }
   .residentInfo small,
-  #residentQueue {
+  .petPill small,
+  .resQueue {
     font-size: 9px;
   }
   .residentLocate {
@@ -463,12 +540,13 @@ label.residentRow,
   }
 }
 
-/* Wide right-side settings drawer with a dedicated model page. */
+/* Half-screen right-side settings drawer with 5 dedicated tabs. */
 #residentDialog {
   position: fixed;
   inset: 0 0 0 auto;
   margin: 0;
-  width: min(620px, 94vw);
+  width: 50vw;
+  min-width: min(540px, 96vw);
   max-width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
@@ -483,22 +561,24 @@ label.residentRow,
   #residentDialog[open] { transform: translateX(100%); opacity: .7; }
 }
 #residentDialog::backdrop { transition: opacity 240ms ease; }
-#residentDialog .dbody { overflow: auto; min-height: 0; flex: 1; padding: 18px 26px 30px; }
-.residentTabs { display:flex; gap:8px; padding: 12px 26px 0; border-bottom:1px solid var(--line); }
-.residentTabs button { padding:10px 15px; color:#c4c0d5; background:transparent; border:0; border-bottom:2px solid transparent; cursor:pointer; }
-.residentTabs button[aria-selected="true"] { color:#e6d9ff; border-bottom-color:var(--violet); }
-#residentModelPage { max-width:560px; }
-#residentModelPage[hidden], #residentGeneralPage[hidden] { display:none; }
-.modelField { display:grid; gap:7px; margin:16px 0; font-size:13px; color:#c8c4d6; }
-.modelField input { width:100%; min-width:0; color:var(--text); background:#10111b; border:1px solid var(--line); border-radius:11px; padding:12px 13px; outline:none; }
+#residentDialog .dbody { overflow: auto; min-height: 0; flex: 1; padding: 20px 28px 34px; }
+.residentTabs { display:flex; gap:6px; padding: 12px 28px 0; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
+.residentTabs::-webkit-scrollbar { display:none; }
+.residentTabs button { padding:10px 14px; color:#c4c0d5; background:transparent; border:0; border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap; font-size:13.5px; }
+.residentTabs button[aria-selected="true"] { color:#e6d9ff; border-bottom-color:var(--violet); font-weight:600; }
+#residentModelPage { max-width:620px; }
+#residentModelPage[hidden], #residentGeneralPage[hidden], #residentVoicePage[hidden], .rosterTabPage[hidden] { display:none; }
+.modelField { display:grid; gap:7px; margin:12px 0; font-size:13px; color:#c8c4d6; }
+.modelField input { width:100%; min-width:0; color:var(--text); background:#10111b; border:1px solid var(--line); border-radius:11px; padding:10px 13px; outline:none; color-scheme:dark; }
+.rfAgeBadge { float:right; font-size:11.5px; font-weight:600; color:#dfd4ff; }
 .modelField input:focus { border-color:var(--violet); box-shadow:0 0 0 2px #c0adff22; }
-.modelActions { display:flex; gap:10px; margin-top:20px; }
+.modelActions { display:flex; gap:10px; margin-top:16px; }
 .modelActions button { border:1px solid #c0adff44; border-radius:11px; padding:10px 17px; background:#c0adff1c; color:#eee8ff; cursor:pointer; }
 #modelNotice { min-height:1.5em; overflow-wrap:anywhere; }
-@media (max-width:610px) {
-  #residentDialog { width:100vw; border-radius:0; }
+@media (max-width:768px) {
+  #residentDialog { width:100vw; min-width:100vw; border-radius:0; }
   #residentDialog .dbody { padding-inline:18px; }
-  .residentTabs { padding-inline:18px; }
+  .residentTabs { padding-inline:14px; }
 }
 @media (prefers-reduced-motion:reduce) {
   #residentDialog, #residentDialog::backdrop { transition:none; }
@@ -509,3 +589,676 @@ label.residentRow,
 .ttsVoicePick button { border:1px solid #c0adff44; border-radius:10px; padding:7px 11px; background:#c0adff18; color:#e6dcff; font-size:12.5px; }
 .ttsVoicePick button:hover { background:#c0adff30; }
 .ttsVoicePick button .ico { width:14px; height:14px; }
+
+/* Multi-member roster HUD & settings drawer CRUD UI */
+.catHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.catSpeciesBadge {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #c0adff28;
+  color: #dfd4ff;
+}
+.rosterTabPage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rosterGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+}
+.rosterGrid2 .modelField {
+  margin: 0;
+}
+.rosterSliderField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #b7b3cc;
+}
+.rosterSliderField > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.rosterSliderField strong {
+  color: #dfd4ff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rosterSliderField input[type='range'] {
+  width: 100%;
+  margin: 0;
+}
+.rosterChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rosterChips label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: #ffffff07;
+  font-size: 12px;
+  color: #d7d4e8;
+  cursor: pointer;
+}
+.rosterChips label input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.rosterChips label:has(input:checked) {
+  background: #c0adff2a;
+  border-color: #c0adff80;
+  color: #fff;
+}
+.rosterSwatches2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.rosterNotice {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--gold);
+  min-height: 1em;
+}
+@media (max-width: 640px) {
+  .rosterGrid2 {
+    grid-template-columns: 1fr;
+  }
+}
+.rosterSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rosterHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rosterHead h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 14px;
+  color: #ece8fa;
+}
+.rosterHead small {
+  font-weight: 500;
+  color: #a7a3bc;
+  font-size: 12px;
+}
+.rosterAddBtn,
+.rosterGhostBtn {
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid #c0adff44;
+  background: #c0adff20;
+  color: #e2d8ff;
+  cursor: pointer;
+}
+.rosterAddBtn:hover:not(:disabled) {
+  background: #c0adff38;
+  color: #fff;
+}
+.rosterAddBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.rosterGhostBtn {
+  background: #ffffff0a;
+  border-color: var(--line);
+  color: #cfcce0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rosterGhostBtn:hover {
+  background: #ffffff18;
+  color: #fff;
+}
+.rosterList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rosterCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: #ffffff07;
+  border: 1px solid var(--line);
+}
+.rosterAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+  border: 2px solid #ffffff38;
+  box-shadow: inset 0 0 0 1px #00000033;
+}
+.rosterMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rosterMeta strong {
+  font-size: 13.5px;
+  color: #f4f2fc;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rosterMeta strong em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #c0adff24;
+  color: #d6c7ff;
+}
+.rosterMeta small {
+  font-size: 11.5px;
+  color: #a8a4be;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rosterBtns {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.rosterBtns button {
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff0c;
+  color: #e4e1f2;
+  cursor: pointer;
+}
+.rosterBtns button:hover {
+  background: #c0adff28;
+  color: #fff;
+}
+.rosterBtns button.danger:hover {
+  background: #e5585838;
+  border-color: #ff7b7b66;
+  color: #ffc5c5;
+}
+.rosterEditor {
+  padding: 12px;
+  border-radius: 14px;
+  background: #171525cc;
+  border: 1px solid #c0adff42;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rosterEditor[hidden] {
+  display: none;
+}
+.rosterEditor h4 {
+  margin: 0;
+  font-size: 13.5px;
+  color: #e9e2ff;
+}
+.rosterPickRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rosterPickRow > span {
+  font-size: 12px;
+  color: #b7b3cc;
+}
+.rosterSwatches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.rosterSwatches label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #ffffff06;
+  font-size: 12px;
+  color: #d7d4e8;
+  cursor: pointer;
+}
+.rosterSwatches label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rosterSwatches label input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.rosterSwatches label i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid #ffffff44;
+}
+.rosterSwatches label:has(input:checked) {
+  background: #c0adff28;
+  border-color: #c0adff77;
+  color: #fff;
+}
+.rosterInlineOpts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rosterEmpty {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #ffffff05;
+  color: #a6a2bc;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.rosterFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+#rosterNotice {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--gold);
+  min-height: 1em;
+}
+
+.catAvatarBadge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1d1a26cc;
+  border: 1.5px solid #ffffff55;
+  box-shadow: inset 0 0 0 1px #00000024;
+}
+.catAvatarBadge svg {
+  width: 19px;
+  height: 19px;
+}
+.residentPill .residentPortrait {
+  box-sizing: border-box;
+}
+
+/* Festival warm banner (top-left) & subtle ambient atmosphere */
+#festivalBanner {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(310px, calc(100vw - 120px));
+  padding: 6px 13px 6px 9px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--fest-accent, #c7b0ff) 48%, #ffffff22);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fest-glow, #c7b0ff28) 95%, #1d1a2c), #1b192ae6);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
+  box-shadow: 0 4px 18px #09081038, 0 0 18px var(--fest-glow, transparent);
+  color: #f6f3ff;
+  text-align: left;
+  cursor: pointer;
+}
+#festivalBanner:hover {
+  filter: brightness(1.08);
+}
+#festivalBanner[hidden] {
+  display: none;
+}
+.festIcon {
+  font-size: 20px;
+  line-height: 1;
+  flex: none;
+}
+.festCopy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.festCopy strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #fff;
+}
+.festCopy strong em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--fest-accent, #c7b0ff) 24%, transparent);
+  color: var(--fest-accent, #dfd4ff);
+}
+.festCopy small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #dfd9f0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+#festivalAtmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  box-shadow: inset 0 0 90px var(--fest-glow, transparent);
+}
+#festivalAtmosphere[hidden] {
+  display: none;
+}
+#festivalAtmosphere i {
+  position: absolute;
+  top: -12px;
+  left: var(--fx);
+  width: calc(7px * var(--fs, 1));
+  height: calc(7px * var(--fs, 1));
+  border-radius: 50%;
+  background: var(--fest-accent, #ffe3a8);
+  opacity: 0.55;
+  box-shadow: 0 0 8px var(--fest-accent, #ffe3a8);
+  animation: festFall var(--fd, 8s) linear var(--fdelay, 0s) infinite;
+}
+#festivalAtmosphere[data-particle='petal'] i {
+  border-radius: 65% 35% 70% 30%;
+  width: calc(9px * var(--fs, 1));
+  height: calc(6px * var(--fs, 1));
+}
+#festivalAtmosphere[data-particle='leaf'] i {
+  border-radius: 75% 20% 75% 20%;
+  width: calc(10px * var(--fs, 1));
+  height: calc(6px * var(--fs, 1));
+}
+#festivalAtmosphere[data-particle='snow'] i {
+  background: #ffffffd8;
+  box-shadow: 0 0 6px #ffffff88;
+}
+#festivalAtmosphere[data-particle='lantern'] i {
+  background: #ffcf6e;
+  box-shadow: 0 0 10px #ff6e42;
+}
+@keyframes festFall {
+  0% { transform: translate3d(0, -10px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.62; }
+  85% { opacity: 0.5; }
+  100% { transform: translate3d(26px, 102dvh, 0) rotate(220deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #festivalAtmosphere i { display: none; }
+}
+
+/* Live 3D Resident Editor Preview (desktop side/top + mobile responsive) */
+.rfPreviewLayout {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.rfPreviewStage {
+  position: sticky;
+  top: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #c0adff38;
+  background: radial-gradient(circle at 50% 28%, #342c54cc, #141221f2 78%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+#rfPreviewCanvas {
+  width: 100%;
+  height: 255px;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+#rfPreviewCanvas:active {
+  cursor: grabbing;
+}
+.rfPreviewHud {
+  padding: 7px 10px 9px;
+  border-top: 1px solid #ffffff14;
+  background: #12101dcc;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+.rfPreviewHud span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #e6ddff;
+  line-height: 1.35;
+}
+.rfPreviewHud small {
+  font-size: 10px;
+  color: #9e99b8;
+}
+.rfFieldsCol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.rfFieldsCol .rosterGrid2 {
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+}
+
+/* Share screenshot dialog */
+#shareDialog {
+  width: min(680px, calc(100vw - 24px));
+  max-height: min(88dvh, 760px);
+  padding: 0;
+  border-radius: 22px;
+  background: #1a1928;
+  color: var(--text);
+  border: 1px solid #ffffff1c;
+  box-shadow: 0 18px 60px #06050d88;
+}
+#shareDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#shareDialog::backdrop {
+  background: #0a09149c;
+  backdrop-filter: blur(8px);
+}
+.shareBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px 20px;
+  overflow: auto;
+}
+.shareFrame {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #ffffff18;
+  background: #11101c;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+#sharePreviewImg {
+  display: block;
+  width: 100%;
+  max-height: 52dvh;
+  object-fit: contain;
+}
+.shareMetaRow {
+  min-height: 34px;
+  font-size: 13px;
+}
+.shareActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.shareActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid #c0adff44;
+  background: #c0adff1c;
+  color: #efe9ff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shareActions button.sharePrimary {
+  background: linear-gradient(135deg, #8666e8, #6d4cc9);
+  border-color: #bfa9ff80;
+  color: #fff;
+}
+.shareActions button:hover {
+  filter: brightness(1.1);
+}
+.shareActions button .ico {
+  width: 16px;
+  height: 16px;
+}
+#shareNotice {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--gold);
+  min-height: 1.2em;
+}
+
+/* Comprehensive mobile & small-screen responsive polish */
+@media (max-width: 920px) {
+  .rfPreviewLayout {
+    grid-template-columns: 1fr;
+  }
+  .rfPreviewStage {
+    position: static;
+  }
+  #rfPreviewCanvas {
+    height: 215px;
+  }
+}
+@media (max-width: 768px) {
+  #residentDialog {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .residentRow {
+    gap: 10px;
+  }
+  .residentRow .residentOptions {
+    width: auto;
+    min-width: 52%;
+  }
+  .ttsVoicePick {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .ttsVoicePick select {
+    max-width: 100%;
+  }
+}
+@media (max-width: 540px) {
+  #festivalBanner {
+    max-width: calc(100vw - 82px);
+    padding: 5px 10px 5px 8px;
+    border-radius: 14px;
+  }
+  .festIcon {
+    font-size: 17px;
+  }
+  .festCopy strong {
+    font-size: 11.5px;
+  }
+  .festCopy small {
+    font-size: 10px;
+    -webkit-line-clamp: 1;
+  }
+  .rosterCard {
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+  .rosterBtns {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 4px;
+    border-top: 1px solid #ffffff0f;
+  }
+  .rosterSwatches {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .shareBody {
+    padding: 12px 14px 16px;
+  }
+  .shareActions button {
+    flex: 1 1 calc(50% - 6px);
+    padding: 10px 10px;
+    font-size: 12.5px;
+  }
+}
+@media (max-height: 540px) {
+  #rfPreviewCanvas {
+    height: 165px;
+  }
+  #festivalBanner .festCopy small {
+    display: none;
+  }
+}

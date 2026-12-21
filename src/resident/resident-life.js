@@ -1,9 +1,32 @@
 // A single simulation clock owns footsteps, prop pickup, knock/answer, hand contact
 // and the cat hand-off. Only contact() can commit a pending physical command.
-function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.random) {
+function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.random, opts = {}) {
   const { PI, cos, sin, hypot, atan2, min, max } = Math,
     P = ui.prefs,
     S = nav.stations;
+  let memberId = opts.id || 'res-default';
+  let memberName = opts.name || '我';
+  let isPrimary = opts.primary !== false;
+  let bedroom = opts.bedroom || 'master';
+  const occupancy = opts.occupancy || null;
+  const spawnKey = opts.spawnKey || 'home';
+  const getPetName = typeof opts.getPetName === 'function' ? opts.getPetName : () => '灿灿';
+  const hasPet = typeof opts.hasPet === 'function' ? opts.hasPet : () => !!kitty;
+  const reportUI = opts.reportUI !== false;
+  let claimedStation = null;
+  function releaseClaim() {
+    if (occupancy && claimedStation && occupancy.get(claimedStation) === memberId) {
+      occupancy.delete(claimedStation);
+    }
+    claimedStation = null;
+  }
+  function claimStation(key) {
+    releaseClaim();
+    if (occupancy && key) {
+      occupancy.set(key, memberId);
+      claimedStation = key;
+    }
+  }
   const sat = (v) => max(0, min(1, v)),
     smooth = (v) => {
       v = sat(v);
@@ -42,7 +65,16 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     conductOpen: 4.15,
     conductClose: 4.15,
   };
-  const sleep = (k) => k === 'sleep' || k === 'sofa';
+  function sleepStationKey() {
+    if (bedroom === 'guest' && S.sleepGuest) return 'sleepGuest';
+    if (bedroom === 'auto' && S.sleepGuest) {
+      const mOwner = occupancy?.get('sleep');
+      const gOwner = occupancy?.get('sleepGuest');
+      if (mOwner && mOwner !== memberId && (!gOwner || gOwner === memberId)) return 'sleepGuest';
+    }
+    return 'sleep';
+  }
+  const sleep = (k) => k === 'sleep' || k === 'sleepGuest' || k === 'sofa';
   const sitting = (k) => sleep(k) || ['eat', 'computer', 'tv'].includes(k);
   const s = {};
   let phase,
@@ -63,6 +95,7 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     hunger,
     recent = [],
     nextDaily,
+    stayIdleUntil = 0,
     summoning = false,
     interrupted,
     called = false,
@@ -75,6 +108,9 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     s.weight = 0;
     s.target = null;
     s.seat = null;
+    s.edgeStand = null;
+    s.edgeSeat = null;
+    s.edgeYaw = null;
     s.cat = null;
     s.rod = null;
     s.side = 1;
@@ -89,7 +125,9 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     action(a);
   }
   function reset() {
-    Object.assign(s, { ...S.home, z: 0, t: 0, stride: 0, light: 1, blink: 0 });
+    releaseClaim();
+    const startStation = S[spawnKey] || S.home;
+    Object.assign(s, { ...startStation, z: 0, t: 0, stride: 0, light: 1, blink: 0 });
     path = [];
     clock = 0;
     job = daily = rest = null;
@@ -112,7 +150,7 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     const weights = {
       drink: 1.4,
       clean: night ? 0.12 : 0.87,
-      play: 1.46,
+      play: isPrimary && hasPet() ? 1.46 : 0,
       tv: hour >= 18 ? 1.8 : 0.87,
       computer: !night && hour < 19 ? 1.7 : 0.65,
       eat: (meal ? 2.95 : 0.63) * (0.35 + 1.65 * hunger),
@@ -121,25 +159,41 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
       sofa: night ? 0.6 : 0.72 + (1 - energy) * 0.85,
       sleep: night ? 4.25 : 0.19 + (1 - energy) * 0.67,
     };
+    if (occupancy) {
+      for (const k in weights) {
+        if (k === 'sleep') {
+          const bedKey = sleepStationKey();
+          const owner = occupancy.get(bedKey);
+          if (owner && owner !== memberId) weights.sleep = 0;
+          continue;
+        }
+        const owner = occupancy.get(k);
+        if (owner && owner !== memberId) weights[k] = 0;
+      }
+      if (occupancy.get('sofa') && occupancy.get('sofa') !== memberId) weights.tv = 0;
+      if (occupancy.get('tv') && occupancy.get('tv') !== memberId) weights.sofa = 0;
+    }
     let sum = 0;
     for (const k in weights) {
       const n = recent.indexOf(k);
       if (n >= 0) weights[k] *= [0.035, 0.22, 0.58][n];
       sum += weights[k];
     }
+    if (sum <= 0) return 'drink';
     let r = random() * sum;
     for (const key in weights) if ((r -= weights[key]) < 0) return key;
     return 'drink';
   }
   function resumeWait() {
-    nextDaily = clock + 1.5 + random() * 3.8;
+    nextDaily = max(stayIdleUntil, clock + 1.5 + random() * 3.8);
     enter('idle');
   }
   function releaseCat() {
-    if (summoning) kitty.release();
+    if (summoning) kitty?.release?.();
     summoning = called = false;
   }
   function finish() {
+    releaseClaim();
     if (nav.room(s.x, s.y) !== '次卧') permission = false;
     releaseCat();
     job = daily = null;
@@ -163,16 +217,46 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     waiting = 0;
     enter('walking', 'walk');
   }
-  function beginDaily(key, span) {
+  const roomStations = {
+    客厅: 'home',
+    客餐厅: 'home',
+    阳台: 'laundry',
+    主卧: 'sleep',
+    次卧: 'curtain2',
+    厨房: 'drink',
+    卫生间: 'groom',
+    玄关: 'light8',
+    餐区: 'eat',
+    餐厅: 'eat',
+  };
+  function beginDaily(key, span, { roomOverride = '' } = {}) {
+    if (key === 'play' && !hasPet()) return;
+    if (key === 'goto') {
+      const targetStation = roomStations[roomOverride] || 'home';
+      daily = { key: 'goto', stationKey: targetStation, span: 0.4 };
+      if (S[targetStation]?.room === '次卧') permission = true;
+      go(targetStation);
+      return;
+    }
+    let targetStation = key === 'sleep' ? sleepStationKey() : key === 'play' ? 'home' : key;
+    if (key === 'sleep' && roomOverride === '主卧') targetStation = 'sleep';
+    else if (key === 'sleep' && roomOverride === '次卧' && S.sleepGuest) targetStation = 'sleepGuest';
+    if (occupancy && key !== 'play' && key !== 'clean') {
+      const owner = occupancy.get(targetStation);
+      if (owner && owner !== memberId) return;
+      claimStation(targetStation);
+    }
     daily = {
       key,
+      stationKey: targetStation,
       span: span || (20 + random() * 70) * ({ slow: 1.6, normal: 1, fast: 0.5 }[P.pace] || 1),
     };
     if (!span) {
       recent.unshift(key);
       recent.length = min(3, recent.length);
     }
-    go(key === 'play' ? 'home' : key);
+    if (targetStation === 'sleepGuest' && (bedroom === 'guest' || roomOverride === '次卧')) permission = true;
+    go(targetStation);
   }
   function startJob(next) {
     job = next;
@@ -181,6 +265,13 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     go(job.key);
   }
   function askForCat() {
+    if (!hasPet()) {
+      if (job) {
+        job.magic = false;
+        return perform();
+      }
+      return finish();
+    }
     enter('call', 'call');
     summoning = true;
     called = false;
@@ -193,11 +284,19 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     finish();
   }
   function settle() {
+    if (daily?.key === 'goto') {
+      stayIdleUntil = clock + 16;
+      finish();
+      return;
+    }
     enter('daily', daily.key);
     s.target = station.target;
     s.seat = station.seat;
+    s.edgeStand = station.edgeStand || null;
+    s.edgeSeat = station.edgeSeat || null;
+    s.edgeYaw = Number.isFinite(station.edgeYaw) ? station.edgeYaw : null;
     s.side = station.side ?? 1;
-    s.status = labels[daily.key];
+    s.status = daily.key === 'sleep' ? `在${station.room}床上睡觉` : labels[daily.key];
   }
   function getUp() {
     if (phase === 'leave') return;
@@ -316,17 +415,23 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
       const step = min(len, dt * s.speed),
         x = s.x + (dx / len) * step,
         y = s.y + (dy / len) * step;
-      const c = kitty.position;
-      if (
-        c &&
-        !kitty.busy &&
-        hypot(c.x - x, c.y - y) < (waiting > 1.5 ? 0.34 : 0.425) &&
-        hypot(c.x - s.x, c.y - s.y) > hypot(c.x - x, c.y - y)
-      ) {
+      const petPositions = typeof kitty.positions === 'function'
+        ? kitty.positions()
+        : kitty.position && !kitty.busy
+          ? [kitty.position]
+          : [];
+      const blockingPet = petPositions.find(
+        (c) =>
+          c &&
+          hypot(c.x - x, c.y - y) < (waiting > 1.5 ? 0.34 : 0.425) &&
+          hypot(c.x - s.x, c.y - s.y) > hypot(c.x - x, c.y - y),
+      );
+      if (blockingPet) {
         waiting += dt;
-        s.status = '等灿灿先过去';
+        const blockName = blockingPet.name || getPetName();
+        s.status = `等${blockName}先过去`;
         s.speed = 0;
-        if (waiting > 12) error('灿灿挡住了通道，已停下，请稍后再试。');
+        if (waiting > 12) error(`${blockName}挡住了通道，已停下，请稍后再试。`);
         return;
       }
       waiting = 0;
@@ -350,8 +455,8 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     }
   }
   function sync() {
-    const queue = getQueue(),
-      first = queue.jobs[0];
+    const queue = isPrimary ? getQueue() : { jobs: [], has: () => false };
+    const first = queue.jobs[0];
     if (job && !committed && !queue.has(job)) {
       // During a lift we must finish lowering the real, single pet even if the
       // command has been superseded. Its old contact can no longer write.
@@ -385,11 +490,15 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     sync();
 
     if (phase === 'idle') {
-      if (nav.room(s.x, s.y) === '次卧') go('exit');
+      if (nav.room(s.x, s.y) === '次卧' && bedroom !== 'guest') go('exit');
       else if (P.auto && rest) {
         const r = rest;
         rest = null;
-        beginDaily(r.key, r.span);
+        beginDaily(r.key, r.span, { roomOverride: r.roomOverride || '' });
+      } else if (rest && rest.force) {
+        const r = rest;
+        rest = null;
+        beginDaily(r.key, r.span, { roomOverride: r.roomOverride || '' });
       } else if (P.auto && !kitty.focus && clock >= nextDaily) beginDaily(nextActivity(hour));
     } else if (phase === 'walking') walk(dt);
     else if (phase === 'faceDoor') {
@@ -416,24 +525,32 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
         enter('walking', 'walk');
       }
     } else if (phase === 'call') {
-      s.status = '等灿灿跑过来';
-      s.bubble = '灿灿，来呀！';
+      const petName = getPetName();
+      s.status = `等${petName}跑过来`;
+      s.bubble = `${petName}，来呀！`;
       s.u = sat(elapsed / 0.8);
       s.weight = ramp(0, 0.4, elapsed);
-      if ((!called || !kitty.busy) && elapsed > 0.24 && (!called || elapsed > 0.75)) {
-        const [x, y] = at(s, station.angle, daily?.key === 'play' ? playDistance : 0.47);
-        called = kitty.summon(x, y, station.angle + PI) !== false;
+      if (!hasPet()) {
+        if (job) {
+          job.magic = false;
+          perform();
+        } else finish();
+      } else {
+        if ((!called || !kitty.busy) && elapsed > 0.24 && (!called || elapsed > 0.75)) {
+          const [x, y] = at(s, station.angle, daily?.key === 'play' ? playDistance : 0.47);
+          called = kitty.summon(x, y, station.angle + PI) !== false;
+        }
+        if (called && kitty.ready && elapsed > 1.16) {
+          called = false;
+          if (job) perform();
+          else settle();
+        } else if (elapsed > 32) error(`${petName}还没走到安全的位置，请再试一次。`);
       }
-      if (called && kitty.ready && elapsed > 1.16) {
-        called = false;
-        if (job) perform();
-        else settle();
-      } else if (elapsed > 32) error('灿灿还没走到安全的位置，请再试一次。');
     } else if (phase === 'gesture') gesture(dt);
     else if (phase === 'daily' || phase === 'leave') {
       const key = daily.key,
         nap = sleep(key),
-        time = nap ? 2.15 : sitting(key) ? 1.46 : 0.86;
+        time = nap ? 2.85 : sitting(key) ? 1.95 : 0.86;
       if (phase === 'daily') {
         s.u = sat(elapsed / daily.span);
         s.weight = smooth(elapsed / time);
@@ -444,6 +561,9 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
       }
       if (daily && key === 'play') {
         const paw = s.weight * (0.5 - 0.5 * cos(s.age * 3.35)) ** 4;
+        if (s.weight > 0.78 && Math.floor(s.age / 1.85) !== Math.floor((s.age - dt) / 1.85)) {
+          ui.sound('bell');
+        }
         catPose(0, paw, s.angle, playDistance + 0.08 * ramp(0, 0.78, s.weight));
       }
     }
@@ -463,21 +583,36 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     s.light += (min(1, power) - s.light) * (1 - Math.exp(-dt * 10));
     energy = sat(energy + dt * (sleep(s.action) ? 0.008 : -0.0016));
     hunger = sat(hunger + dt * (s.action === 'eat' ? -0.012 : 0.0017));
-    const count = getQueue().jobs.length;
-    ui.update({
-      room: s.room,
-      status: s.status,
-      queue: count,
-      bubble: s.bubble,
-      effect: fxTime > 0 ? effect : '',
-      busy: !!job || !!count,
-    });
-    if (!kitty.busy) kitty.avoid(s.x, s.y, path[0]);
+    const count = isPrimary ? getQueue().jobs.length : 0;
+    s.effect = fxTime > 0 ? effect : '';
+    if (reportUI) {
+      ui.update({
+        room: s.room,
+        status: s.status,
+        queue: count,
+        bubble: s.bubble,
+        effect: s.effect,
+        busy: !!job || !!count,
+      });
+    }
+    if (kitty && !kitty.busy) kitty.avoid(s.x, s.y, path[0]);
   }
   return {
     s,
     advance,
     sync,
+    setProfile({ name, primary, bedroom: nextBed } = {}) {
+      if (typeof name === 'string' && name.trim()) memberName = name.trim();
+      if (typeof primary === 'boolean') isPrimary = primary;
+      if (typeof nextBed === 'string' && nextBed) bedroom = nextBed;
+    },
+    dispose() {
+      releaseClaim();
+      releaseCat();
+    },
+    get id() { return memberId; },
+    get name() { return memberName; },
+    get primary() { return isPrimary; },
     reset,
     get phase() {
       return phase;
@@ -505,16 +640,48 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
       sync();
     },
     // An optional, explicit selection uses the very same paths and poses as autonomous life.
-    activity(key) {
-      if (!P.auto || !labels[key] || !S[key] || job || getQueue().jobs.length || phase === 'leave')
+    activity(key, { force = false, room = '' } = {}) {
+      if ((!P.auto && !force) || !labels[key] || !S[key] || job || (isPrimary && getQueue().jobs.length))
         return false;
+      if (phase === 'leave') {
+        rest = { key, span: 35, force, roomOverride: room };
+        return true;
+      }
       if (phase === 'daily') {
         getUp();
-        rest = { key, span: 35 };
+        rest = { key, span: 35, force, roomOverride: room };
       } else {
         finish();
-        beginDaily(key, 35);
+        beginDaily(key, 35, { roomOverride: room });
       }
+      return true;
+    },
+    standUp() {
+      rest = null;
+      if (job) return false;
+      stayIdleUntil = clock + 16;
+      if (phase === 'daily') {
+        getUp();
+        return true;
+      }
+      if (phase === 'leave') {
+        return true;
+      }
+      if (phase !== 'idle') {
+        finish();
+      }
+      nextDaily = max(nextDaily, stayIdleUntil);
+      return true;
+    },
+    goToRoom(roomName) {
+      if (job || !roomStations[roomName]) return false;
+      if (phase === 'daily' || phase === 'leave') {
+        if (phase === 'daily') getUp();
+        rest = { key: 'goto', span: 0.4, force: true, roomOverride: roomName };
+        return true;
+      }
+      finish();
+      beginDaily('goto', 0.4, { roomOverride: roomName });
       return true;
     },
   };

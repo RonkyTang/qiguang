@@ -18,6 +18,8 @@ const suites = [
   'cat-tail.test.cjs',
   'cat-life.test.cjs',
   'cat-coop.test.cjs',
+  'roster.test.cjs',
+  'festivals.test.cjs',
 ];
 
 let failed = 0;

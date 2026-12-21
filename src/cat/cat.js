@@ -76,16 +76,45 @@ function catClearance(model) {
 }
 
 // World-space pet, picking and the low, close-up visit camera.
-function createCancan(gl, model, wake, interrupt) {
-  const clearance = catClearance(model),
-    walk = createCatWalk(Math.random, { free: true, clearance, perches: true }),
+function createCancan(gl, model, wake, interrupt, opts = {}) {
+  const clearance = opts.clearance || catClearance(model),
+    petId = opts.id || 'pet-cancan',
+    uiBound = opts.uiBound !== false,
+    walk = createCatWalk(Math.random, {
+      free: true,
+      clearance,
+      perches: true,
+      species: opts.species || 'cat',
+      perchOccupancy: opts.perchOccupancy || null,
+      id: petId,
+      spawn: opts.spawn || null,
+    }),
     voice = createCatAudio();
   const { sin, cos, atan2, PI } = Math;
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
     turn = (a) => atan2(sin(a), cos(a));
+  let petName = opts.name || '灿灿';
+  let petSpecies = opts.species === 'dog' ? 'dog' : 'cat';
+  let petCoat = opts.coat || (petSpecies === 'dog' ? 'shiba' : 'bluewhite');
+  let petSize = opts.size || 'normal';
+  const computeAppearance = () =>
+    typeof petAppearance === 'function'
+      ? petAppearance({ species: petSpecies, coat: petCoat, size: petSize })
+      : {
+          species: petSpecies,
+          speciesId: petSpecies === 'dog' ? 1 : 0,
+          pattern: 0,
+          coatA: [0.488, 0.474, 0.53],
+          coatB: [1.0, 0.975, 0.929],
+          coatC: [0.658, 0.64, 0.68],
+          eye: [0.72, 0.786, 0.484],
+          scale: 1,
+        };
   const state = {
     p: walk.pose,
     clearance,
+    species: petSpecies,
+    appearance: computeAppearance(),
     coopPaw: 0,
     coopHeld: 0,
     run: 0,
@@ -126,9 +155,9 @@ function createCancan(gl, model, wake, interrupt) {
     mouseY = 0,
     entered = 0;
   const panel = $('#catUI'),
-    mark = $('#catMark'),
-    find = $('#catFind'),
-    status = $('#catStatus'),
+    mark = uiBound ? $('#catMark') : null,
+    find = uiBound ? $('#catFind') : null,
+    status = uiBound ? $('#catStatus') : null,
     scene = $('#scene');
   const art = {
     paw: '<path d="M5.4 15.5c-2 3 .25 5.3 3 4.6 2.8-.8 4.2-.8 7.2 0 3 .75 5-1.72 3-4.6l-3.4-4.2c-1.7-2-4.7-2-6.4 0z"/><ellipse cx="4" cy="9" rx="1.8" ry="2.4"/><ellipse cx="9.3" cy="5.3" rx="1.8" ry="2.5"/><ellipse cx="15.1" cy="5.3" rx="1.8" ry="2.5"/><ellipse cx="20.2" cy="9.2" rx="1.8" ry="2.4"/>',
@@ -136,27 +165,47 @@ function createCancan(gl, model, wake, interrupt) {
     toy: '<path d="m3 21 8-13c4-7 10-7 9 1l-1 5M14 5l-3-3M8 6H5"/><circle cx="18.5" cy="17.5" r="3"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${art[k]}</svg>`;
-  mark.innerHTML = svg('paw');
-  const dream = document.createElement('span');
-  dream.id = 'dream';
-  dream.hidden = true;
-  dream.setAttribute('aria-hidden', 'true');
-  dream.innerHTML = '<i>z</i><i>z</i><i>Z</i>';
-  panel.appendChild(dream);
-  const actions = {
+  if (mark) mark.innerHTML = svg('paw');
+  let dream = null;
+  if (uiBound) {
+    dream = document.createElement('span');
+    dream.id = 'dream';
+    dream.hidden = true;
+    dream.setAttribute('aria-hidden', 'true');
+    dream.innerHTML = '<i>z</i><i>z</i><i>Z</i>';
+    panel.appendChild(dream);
+  }
+  const catActions = {
     pet: ['摸摸头', '呼噜噜…', 'purr'],
     paw: ['击个掌', '击掌！', 'meow'],
     toy: ['逗猫棒', '看我抓住它！', 'play'],
   };
+  const dogActions = {
+    pet: ['摸摸头', '开心地摇尾巴…', 'pant'],
+    paw: ['握握手', '汪！握手！', 'bark'],
+    toy: ['丢小球', '汪汪，接住啦！', 'dogPlay'],
+  };
+  const activeActions = () => (petSpecies === 'dog' ? dogActions : catActions);
+  function syncActionButtons() {
+    const acts = activeActions();
+    for (const b of $$('#catBar button')) {
+      const k = b.dataset.play;
+      if (!acts[k]) continue;
+      b.innerHTML = svg(k) + acts[k][0];
+      b.onclick = () => perform(k);
+    }
+  }
   function perform(key) {
     if (!state.focus || meeting) return;
+    const acts = activeActions();
+    if (!acts[key]) return;
     state.action = key;
     life.wakeUp();
     state.elapsed = -Math.min(0.64, Math.max(0, m.span - m.age));
     linger = 24;
-    voice.play(actions[key][2]);
+    voice.play(acts[key][2]);
     for (const b of $$('#catBar button')) b.classList.toggle('responding', b.dataset.play === key);
-    if (!reduced)
+    if (!reduced && panel)
       for (let i = 0; i < 4; i++) {
         const a = document.createElement('i');
         a.className = 'catJoy';
@@ -179,11 +228,7 @@ function createCancan(gl, model, wake, interrupt) {
       }
     wake();
   }
-  for (const b of $$('#catBar button')) {
-    const k = b.dataset.play;
-    b.innerHTML = svg(k) + actions[k][0];
-    b.onclick = () => perform(k);
-  }
+  if (uiBound) syncActionButtons();
   // Cast a thick ray against the same distance field used by the tail.
   function roomFor(a) {
     const { x, y, ground } = state.p,
@@ -238,11 +283,14 @@ function createCancan(gl, model, wake, interrupt) {
     state.elapsed = 0;
     linger = 24;
     mouseX = mouseY = 0;
-    if (!m.span) voice.play('meow');
+    if (!m.span) voice.play(petSpecies === 'dog' ? 'bark' : 'meow');
     scene.classList.add('withCat');
     document.body.classList.add('playingCat');
-    find.setAttribute('aria-expanded', 'true');
-    mark.hidden = true;
+    syncActionButtons();
+    $('#catLeave').onclick = leave;
+    const pill = $(`[data-pet-id="${petId}"]`) || $('#catFind');
+    if (pill) pill.setAttribute('aria-expanded', 'true');
+    if (mark) mark.hidden = true;
     $('#catBar').hidden = $('#catLeave').hidden = false;
     if (!reduced)
       $('#orbitView').animate(
@@ -256,7 +304,8 @@ function createCancan(gl, model, wake, interrupt) {
   }
   function leave() {
     if (!state.focus) return;
-    if (panel.contains(document.activeElement)) find.focus({ preventScroll: true });
+    const pill = $(`[data-pet-id="${petId}"]`) || $('#catFind');
+    if (panel?.contains(document.activeElement)) pill?.focus({ preventScroll: true });
     state.focus = false;
     state.action = '';
     voice.stop();
@@ -264,27 +313,26 @@ function createCancan(gl, model, wake, interrupt) {
     scene.classList.remove('withCat');
     document.body.classList.remove('playingCat');
     $('#catBar').hidden = $('#catLeave').hidden = true;
-    find.setAttribute('aria-expanded', 'false');
+    if (pill) pill.setAttribute('aria-expanded', 'false');
     for (const b of $$('#catBar button')) b.classList.remove('responding');
-    panel.querySelectorAll('.catJoy').forEach((el) => el.remove());
+    panel?.querySelectorAll('.catJoy').forEach((el) => el.remove());
     wake();
   }
-  find.onclick = () => (state.focus ? leave() : visit());
-  $('#catLeave').onclick = leave;
-  document.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key === 'Escape' && state.focus && !$('#modal').open) {
-        e.stopImmediatePropagation();
-        leave();
-      }
-    },
-    true,
-  );
+  if (uiBound) {
+    find.onclick = () => (state.focus ? leave() : visit());
+    $('#catLeave').onclick = leave;
+  }
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape' && state.focus && !$('#modal').open) {
+      e.stopImmediatePropagation();
+      leave();
+    }
+  };
+  document.addEventListener('keydown', onKeyDown, true);
   function hit(x, y, pad = 0) {
     return renderer.visible && projection.some((p) => p && Math.hypot(x - p.x, y - p.y) < p.r + pad);
   }
-  scene.addEventListener('pointermove', (e) => {
+  const onPointerMove = (e) => {
     const b = scene.getBoundingClientRect(),
       x = e.clientX - b.left,
       y = e.clientY - b.top;
@@ -293,12 +341,14 @@ function createCancan(gl, model, wake, interrupt) {
       mouseY = clamp(1 - (2 * y) / b.height, -1, 1);
       if (e.buttons || state.action === 'toy') linger = 24;
     }
-    scene.classList.toggle('overCat', hit(x, y, 4));
-  });
-  scene.addEventListener('pointerleave', () => {
+    if (uiBound) scene.classList.toggle('overCat', hit(x, y, 4));
+  };
+  const onPointerLeave = () => {
     mouseX = mouseY = 0;
-    scene.classList.remove('overCat');
-  });
+    if (uiBound) scene.classList.remove('overCat');
+  };
+  scene.addEventListener('pointermove', onPointerMove);
+  scene.addEventListener('pointerleave', onPointerLeave);
   // One reservation owns the existing walk pose. The resident supplies only
   // the contact frames; waking, landing, routing and turning use advance().
   let meeting = null, lowering = null, human = null, yielding = false;
@@ -311,7 +361,8 @@ function createCancan(gl, model, wake, interrupt) {
     if (!state.p.air) life.reserve();
     meeting = { x, y, angle, ready: false, routed: false,
       person: { x: x + 0.47 * cos(angle), y: y + 0.47 * sin(angle) } };
-    mark.hidden = dream.hidden = true;
+    if (mark) mark.hidden = true;
+    if (dream) dream.hidden = true;
     wake();
     return true;
   }
@@ -428,11 +479,14 @@ function createCancan(gl, model, wake, interrupt) {
     const power = clamp(0.085 + 0.645 * day * (1 - 0.71 * closed) + 0.44 * lum, 0.14, 1);
     s.light += (power - s.light) * f;
     const place = p.perch ? `${p.room} · ${p.perch}` : p.room;
+    const acts = activeActions();
+    const hiText = petSpecies === 'dog' ? '汪～' : '喵～';
     const text = s.focus
-      ? actions[s.action]?.[1] || (s.action === 'hi' ? '喵～' : observing ? labels[m.kind] : place)
-      : place + ' · ' + (meeting || lowering ? (s.coopHeld ? '被抱着' : s.coopPaw ? '击掌！' :
+      ? acts[s.action]?.[1] || (s.action === 'hi' ? hiText : observing ? labels[m.kind] : place)
+      : place + ' · ' + (meeting || lowering ? (s.coopHeld ? '被抱着' : s.coopPaw ? (petSpecies === 'dog' ? '握手！' : '击掌！') :
         meeting?.ready ? '陪我玩' : '来找我') : yielding ? '让路' : labels[m.kind]);
-    if (status.textContent !== text) status.textContent = text;
+    state.statusText = text;
+    if (status && status.textContent !== text) status.textContent = text;
   }
   function lens(w, h) {
     if (!state.focus) return null;
@@ -462,10 +516,13 @@ function createCancan(gl, model, wake, interrupt) {
       Math.min(2.39, (2.11 * w) / h) * Math.min(1, distance / (1.08 / zoom)) * (1 - 0.21 * lift);
     return { a: PI / 2 - yaw, e: pitch, origin, sy };
   }
-  function display(frame) {
+  function display(frame, ext = null) {
+    const mEl = ext?.mark || mark;
+    const dEl = ext?.dream || dream;
+    if (!mEl || !dEl) return;
     const a = projection[0],
       b = projection[1];
-    dream.hidden = !(
+    dEl.hidden = !(
       renderer.visible &&
       !meeting && m.kind === 'sleep' &&
       m.weight > 0.89 &&
@@ -475,15 +532,88 @@ function createCancan(gl, model, wake, interrupt) {
       a.y > 0 &&
       a.y < frame.h
     );
-    if (!dream.hidden)
-      dream.style.transform = `translate3d(${a.x + a.r * 0.56}px,${a.y - a.r * 0.9 - 10}px,0)`;
+    if (!dEl.hidden)
+      dEl.style.transform = `translate3d(${a.x + a.r * 0.56}px,${a.y - a.r * 0.9 - 10}px,0)`;
     const shown = renderer.visible && a && b && !meeting && !state.focus && !frame.inside && showPins && a.r < 27;
     const x = shown ? (a.x + b.x) / 2 : 0,
       y = shown ? Math.min(a.y, b.y) - Math.max(13, a.r) - 5 : 0;
-    mark.hidden = !dream.hidden || !(shown && x > 15 && x < frame.w - 15 && y > 21 && y < frame.h);
-    if (!mark.hidden) mark.style.transform = `translate3d(${x}px,${y}px,0)`;
+    mEl.hidden = !dEl.hidden || !(shown && x > 15 && x < frame.w - 15 && y > 21 && y < frame.h);
+    if (!mEl.hidden) mEl.style.transform = `translate3d(${x}px,${y}px,0)`;
   }
+  function setProfile({ name, species, coat, size } = {}) {
+    if (typeof name === 'string' && name.trim()) petName = name.trim();
+    if (species === 'cat' || species === 'dog') {
+      petSpecies = species;
+      state.species = petSpecies;
+      walk.setSpecies?.(petSpecies);
+    }
+    if (typeof coat === 'string' && coat) petCoat = coat;
+    if (typeof size === 'string' && size) petSize = size;
+    state.appearance = computeAppearance();
+    if (state.focus) syncActionButtons();
+    wake();
+  }
+  function dispose() {
+    document.removeEventListener('keydown', onKeyDown, true);
+    scene.removeEventListener('pointermove', onPointerMove);
+    scene.removeEventListener('pointerleave', onPointerLeave);
+    leave();
+    release();
+    walk.releasePerchClaim?.();
+    voice.stop();
+  }
+  function command(op, { room = '', place = '' } = {}) {
+    if (meeting) return false;
+    if (op === 'leave') {
+      leave();
+      return true;
+    }
+    if (['play', 'pet', 'paw', 'toy'].includes(op)) {
+      if (!state.focus) visit();
+      perform(op === 'play' ? 'toy' : op);
+      return true;
+    }
+    if (state.focus) leave();
+    if (op === 'sleep') {
+      life.goToSleep?.();
+      wake();
+      return true;
+    }
+    if (op === 'wake' || op === 'walk') {
+      life.roam?.();
+      wake();
+      return true;
+    }
+    if (op === 'down') {
+      const ok = life.commandMove?.(() => walk.hopDown?.()) || false;
+      if (!ok) life.roam?.();
+      wake();
+      return true;
+    }
+    if (op === 'perch') {
+      const targetPlace =
+        place || (room === '主卧' ? 'masterBed' : room === '次卧' ? 'guestBed' : room === '客厅' ? 'sofa' : undefined);
+      const ok = life.commandMove?.(() => walk.hopToPerch?.(targetPlace, 'trot', true), 18) || false;
+      wake();
+      return ok;
+    }
+    if (op === 'goto' && room) {
+      const ok = life.commandMove?.(() => walk.goToRoom?.(room), 14) || false;
+      wake();
+      return ok;
+    }
+    return false;
+  }
+
   return {
+    id: petId,
+    get name() { return petName; },
+    get species() { return petSpecies; },
+    get statusText() { return state.statusText || ''; },
+    setProfile,
+    perform,
+    command,
+    dispose,
     advance,
     summon,
     cooperate,
@@ -510,6 +640,10 @@ function createCancan(gl, model, wake, interrupt) {
     get info() {
       return {
         ...state.p,
+        id: petId,
+        name: petName,
+        species: petSpecies,
+        status: state.statusText || '',
         angle: state.heading,
         busy: !!meeting,
         ready: !!meeting?.ready,

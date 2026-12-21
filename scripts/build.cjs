@@ -16,6 +16,7 @@ const parts = {
     'src/cat/cat-life.js',
     'src/cat/cat-audio.js',
     'src/cat/cat-model.js',
+    'src/cat/dog-model.js',
     'src/cat/cat-render.js',
     'src/cat/cat.js',
   ]
@@ -33,7 +34,7 @@ const parts = {
     .map(get)
     .join('\n'),
   '/*WEATHER*/': get('src/app/weather.js'),
-  '/*ENGINE*/': ['src/app/config-store.js', 'src/app/engine.js', 'src/resident/resident-queue.js'].map(get).join('\n'),
+  '/*ENGINE*/': ['src/app/config-store.js', 'src/app/roster.js', 'src/app/festivals.js', 'src/app/engine.js', 'src/resident/resident-queue.js'].map(get).join('\n'),
   '/*CASES*/': get('src/app/cases.js'),
   '/*OPTICS*/': get('src/scene/optics.js'),
   '/*ORBIT*/':
@@ -45,6 +46,7 @@ const parts = {
       'src/resident/resident-life.js',
       'src/resident/resident-view.js',
       'src/resident/resident-props.js',
+      'src/scene/festival-decor.js',
       'src/scene/curtains.js',
     ]
       .map(get)

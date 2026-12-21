@@ -119,6 +119,56 @@ const { createConfigDb } = require('../server/config-db.cjs');
   const coveAlias = api.parseResponse('{"actions":[{"kind":"set","targets":["客厅灯带"],"op":"off"}],"reply":"好的"}');
   assert.equal(coveAlias.actions[0].targets[0], '客餐厅灯带');
 
+  // 4b. Resident & expanded pet control actions
+  const standRes = api.parseResponse('{"reply":"好的，这就让你下床。","actions":[{"kind":"resident","op":"stand"}]}');
+  assert.equal(standRes.actions[0].kind, 'resident');
+  assert.equal(standRes.actions[0].op, 'stand');
+
+  const sleepGuest = api.parseResponse('{"reply":"好的，让小美去次卧休息。","actions":[{"kind":"resident","target":"小美","op":"sleep","room":"次卧"}]}');
+  assert.equal(sleepGuest.actions[0].target, '小美');
+  assert.equal(sleepGuest.actions[0].room, '次卧');
+
+  const petPerch = api.parseResponse('{"reply":"让灿灿跳上沙发啦。","actions":[{"kind":"cat","target":"灿灿","op":"perch","place":"沙发"}]}');
+  assert.equal(petPerch.actions[0].op, 'perch');
+  assert.equal(petPerch.actions[0].place, 'sofa');
+
+  const petDown = api.parseResponse('{"reply":"让灿灿跳下来了。","actions":[{"kind":"cat","target":"灿灿","op":"down"}]}');
+  assert.equal(petDown.actions[0].op, 'down');
+
+  const petGoto = api.parseResponse('{"reply":"让旺财去阳台玩。","actions":[{"kind":"cat","target":"旺财","op":"goto","room":"阳台"}]}');
+  assert.equal(petGoto.actions[0].op, 'goto');
+  assert.equal(petGoto.actions[0].room, '阳台');
+
+  // 4c. Festival preview / reset / off actions with multilingual alias normalization
+  const festSpring = api.parseResponse('{"reply":"好呀，已经为你换上春节氛围！","actions":[{"kind":"festival","op":"preview","theme":"springFestival","label":"春节"}]}');
+  assert.deepEqual(festSpring.actions[0], { kind: 'festival', op: 'preview', theme: 'springFestival', label: '春节' });
+
+  const festZhAlias = api.parseResponse('{"reply":"好的，看看元宵节氛围。","actions":[{"kind":"festival","op":"preview","theme":"元宵节","label":"元宵节"}]}');
+  assert.equal(festZhAlias.actions[0].theme, 'springFestival');
+  assert.equal(festZhAlias.actions[0].label, '元宵节');
+
+  const festEnAlias = api.parseResponse('{"reply":"Here is the Christmas atmosphere!","actions":[{"kind":"festival","op":"show","theme":"Christmas","label":"Christmas"}]}');
+  assert.equal(festEnAlias.actions[0].op, 'preview');
+  assert.equal(festEnAlias.actions[0].theme, 'christmas');
+
+  const festJaAlias = api.parseResponse('{"reply":"ハロウィンの雰囲気にしました！","actions":[{"kind":"festival","op":"preview","theme":"ハロウィン"}]}');
+  assert.equal(festJaAlias.actions[0].theme, 'halloween');
+
+  const festReset = api.parseResponse('{"reply":"好的，已恢复正常节日感应。","actions":[{"kind":"festival","op":"reset"}]}');
+  assert.deepEqual(festReset.actions[0], { kind: 'festival', op: 'reset', theme: 'auto', label: '' });
+
+  const festCancelOp = api.parseResponse('{"reply":"已取消预览。","actions":[{"kind":"festival","op":"cancel"}]}');
+  assert.deepEqual(festCancelOp.actions[0], { kind: 'festival', op: 'reset', theme: 'auto', label: '' });
+
+  const festAuto = api.parseResponse('{"reply":"恢复默认。","actions":[{"kind":"festival","op":"preview","theme":"auto"}]}');
+  assert.equal(festAuto.actions[0].op, 'reset');
+
+  const festOff = api.parseResponse('{"reply":"已关闭节日装饰。","actions":[{"kind":"festival","op":"off"}]}');
+  assert.equal(festOff.actions[0].op, 'off');
+
+  assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"festival","op":"preview","theme":"unknown_xyz"}]}'), /节日主题/);
+  assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"festival","op":"explode","theme":"christmas"}]}'), /节日操作/);
+
   const noActions = api.parseResponse('{"reply":"我的英文名字叫 Miya。"}');
   assert.deepEqual(noActions, { reply: '我的英文名字叫 Miya。', actions: [] });
 

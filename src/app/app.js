@@ -4,9 +4,24 @@ let lab = machine(),
   showPins = true,
   toastTimer,
   tour = null,
-  review = null;
+  review = null,
+  currentFestivalState = null,
+  festivalPreviewLabel = '',
+  suppressFestivalLabelReset = false;
 let residentQueue = createResidentQueue(lab, () => { if(!tour && !review) render(); });
-const actorMode = () => !!camera && !tour && !review && residentUI.prefs.mode === 'actor';
+const actorMode = () =>
+  !!camera &&
+  !tour &&
+  !review &&
+  residentUI.prefs.mode === 'actor' &&
+  (camera.residents?.length ?? 1) > 0;
+if (typeof rosterStore !== 'undefined') {
+  rosterStore.subscribe((data) => {
+    if (!data.residents.length && !tour && !review && residentQueue.jobs.length) {
+      residentQueue.flush();
+    }
+  });
+}
 function discardTasks(reason) {
   residentQueue.cancel(reason);
   camera?.resident.cancel();
@@ -65,6 +80,10 @@ residentUI.onChange = (key) => {
   if (key === 'ttsVolume' || key === 'tts') tts.syncVolume();
   if (key === 'wakeWord') syncWakeWord(true);
   else if (!key) syncWakeWord(false);
+  if (!key || key === 'country' || key === 'festivalDecor' || key === 'festivalPreview') {
+    if (key === 'festivalPreview' && !suppressFestivalLabelReset) festivalPreviewLabel = '';
+    syncFestival();
+  }
   camera?.resident.preferences();
   renderRoom();
 };
@@ -497,9 +516,15 @@ function render() {
 let saySeq = 0;
 let activeController = null;
 const chatHistory = [];
-function recordTurn(userText, replyText) {
-  if (userText) chatHistory.push({ role: 'user', content: userText });
-  if (replyText) chatHistory.push({ role: 'assistant', content: replyText });
+function recordTurn(userText, replyText, actions = []) {
+  if (userText) chatHistory.push({ role: 'user', content: String(userText).slice(0, 200) });
+  if (replyText || (Array.isArray(actions) && actions.length)) {
+    const compact = JSON.stringify({
+      reply: String(replyText || '').slice(0, 140),
+      actions: Array.isArray(actions) ? actions.slice(0, 6) : [],
+    });
+    chatHistory.push({ role: 'assistant', content: compact });
+  }
   while (chatHistory.length > 8) chatHistory.shift();
 }
 function scheduleFollowUpListen(seq) {
@@ -637,6 +662,18 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
     const wx = window.qiguangWeather;
     const wxTemp = wx?.temp || $('#wxTemp')?.textContent?.trim() || '';
     const wxAvailable = Boolean(wx ? wx.available : wxTemp);
+    const liveResidents = camera?.residents || [];
+    const livePets = camera?.pets || [];
+    const roomNames = ['客厅', '餐区', '主卧', '次卧', '厨房', '卫生间', '阳台', '玄关', '过道'];
+    const roomsSummary = Object.fromEntries(
+      roomNames.map((rm) => [
+        rm,
+        {
+          residents: liveResidents.filter((r) => r.room === rm).map((r) => ({ name: r.name, status: r.status })),
+          pets: livePets.filter((p) => p.room === rm).map((p) => ({ name: p.name, species: p.speciesLabel, perch: p.perch, status: p.status })),
+        },
+      ]),
+    );
     const context = {
       time: {
         date: `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}`,
@@ -648,18 +685,44 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
       role: lab.s.role ? 'guest' : 'owner',
       pendingQuestion: lab.s.ask,
-      resident: {
-        room: resInfo?.room || $('#residentRoom')?.textContent?.trim() || '',
-        status: $('#residentStatus')?.textContent?.trim() || '',
-      },
-      cat: {
-        name: '灿灿',
-        room: catInfo?.room || '',
-        perch: catInfo?.perch || '',
-        behavior: catInfo?.behavior || '',
-        sleeping: catInfo?.behavior === 'sleep',
-        status: $('#catStatus')?.textContent?.trim() || '',
-      },
+      residents: liveResidents,
+      pets: livePets,
+      rooms: roomsSummary,
+      festival: currentFestivalState
+        ? {
+            country: currentFestivalState.countryLabel,
+            isPreview: !!currentFestivalState.isPreview,
+            previewTheme: residentUI.prefs.festivalPreview || 'auto',
+            decorEnabled: residentUI.prefs.festivalDecor !== false,
+            today: currentFestivalState.active
+              ? {
+                  name: currentFestivalState.active.name,
+                  category: currentFestivalState.active.category,
+                  theme: currentFestivalState.active.theme,
+                  tip: currentFestivalState.active.tip,
+                }
+              : null,
+            upcoming: currentFestivalState.upcoming,
+          }
+        : null,
+      resident: resInfo
+        ? {
+            name: resInfo.name || '我',
+            room: resInfo.room || $('#residentRoom')?.textContent?.trim() || '',
+            status: resInfo.status || $('#residentStatus')?.textContent?.trim() || '',
+          }
+        : null,
+      cat: catInfo
+        ? {
+            name: catInfo.name || '灿灿',
+            species: catInfo.species || 'cat',
+            room: catInfo.room || '',
+            perch: catInfo.perch || '',
+            behavior: catInfo.behavior || '',
+            sleeping: catInfo.behavior === 'sleep',
+            status: catInfo.status || $('#catStatus')?.textContent?.trim() || '',
+          }
+        : null,
       weather: wxAvailable
         ? {
             available: true,
@@ -702,7 +765,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
     if (!result.actions.length) {
       const replyText = result.reply || fallbackMessages.unsure[activeLang] || fallbackMessages.unsure.en;
       assistant.update(pending, replyText);
-      recordTurn(t, replyText);
+      recordTurn(t, replyText, []);
       if (!spokeReply) tts.speak(replyText, { lang: activeLang });
       else tts.flush({ lang: activeLang });
       // Continue listening seamlessly when assistant asks a follow-up question in voice dialogue.
@@ -722,17 +785,63 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
     }
     let lastEvent = null;
     for (const action of result.actions) {
+      if (action.kind === 'festival') {
+        if (action.op === 'preview' && action.theme) {
+          festivalPreviewLabel = action.label || '';
+          suppressFestivalLabelReset = true;
+          try {
+            if (residentUI.prefs.festivalDecor === false) residentUI.prefs.festivalDecor = true;
+            residentUI.prefs.festivalPreview = action.theme;
+          } finally {
+            suppressFestivalLabelReset = false;
+          }
+          syncFestival();
+        } else if (action.op === 'reset') {
+          festivalPreviewLabel = '';
+          residentUI.prefs.festivalPreview = 'auto';
+          syncFestival();
+        } else if (action.op === 'off') {
+          festivalPreviewLabel = '';
+          residentUI.prefs.festivalPreview = 'auto';
+          residentUI.prefs.festivalDecor = false;
+          syncFestival();
+        }
+        continue;
+      }
+      if (action.kind === 'resident') {
+        camera?.commandResident?.(action.target || '', action.op, { room: action.room || '' });
+        continue;
+      }
       if (action.kind === 'cat') {
-        if (camera?.cat?.playing && ['pet', 'paw', 'toy'].includes(action.op)) {
+        const allPets = camera?.pets || [];
+        if (!allPets.length) continue;
+        if (['perch', 'down', 'goto', 'sleep', 'wake', 'walk', 'leave'].includes(action.op)) {
+          camera?.commandPet?.(action.target || '', action.op, {
+            room: action.room || '',
+            place: action.place || '',
+          });
+          continue;
+        }
+        const matched =
+          (action.target && allPets.find((p) => p.name === action.target || p.name.includes(action.target))) ||
+          allPets[0];
+        if (matched && (action.target || ['pet', 'paw', 'toy'].includes(action.op) || !actorMode())) {
+          camera?.focusPet?.(matched.id, action.op === 'play' ? 'toy' : action.op);
+        } else if (camera?.cat?.playing && ['pet', 'paw', 'toy'].includes(action.op)) {
           $(`#catBar [data-play="${action.op}"]`)?.click();
         } else {
-          camera?.resident?.activity('play');
+          camera?.resident?.activity('play', { force: true });
         }
         continue;
       }
       // Ignore stray cancel actions when there is no pending question or queued resident job
-      // (e.g. user said "Nothing" after a greeting), so we don't emit a Chinese engine error bubble.
+      // (e.g. user said "Nothing" after a greeting), unless the user is cancelling an active festival preview.
       if (action.kind === 'cancel' && !lab.s.ask && !residentQueue.jobs.length) {
+        if (currentFestivalState?.isPreview && /节日|氛围|预览|装饰|正常|恢复|取消|festival|preview|decor|normal|reset|cancel|通常|戻/i.test(t)) {
+          festivalPreviewLabel = '';
+          residentUI.prefs.festivalPreview = 'auto';
+          syncFestival();
+        }
         continue;
       }
       const liveCurtains = camera?.curtains;
@@ -750,7 +859,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       render();
     }
     if (lastEvent?.code === 'ask') pending?.remove();
-    recordTurn(t, result.reply || lastEvent?.displayMsg || lastEvent?.msg || '');
+    recordTurn(t, result.reply || lastEvent?.displayMsg || lastEvent?.msg || '', result.actions);
     if (!spokeReply && (lastEvent?.displayMsg || lastEvent?.msg)) {
       tts.speak(lastEvent.displayMsg || lastEvent.msg, { lang: activeLang });
     }
@@ -894,6 +1003,7 @@ function examples() {
         ],
         ['窗帘', ['打开窗帘', '关闭主卧窗帘', '拉上客厅窗帘', '打开次卧窗帘', '打开所有窗帘', '查看窗帘状态']],
         ['空调和音乐', ['把空调调到二十六度', '关闭空调', '播放轻音乐', '暂停音乐']],
+        ['节日氛围', ['我想看看春节是什么样子', '预览圣诞节氛围', '看看中秋节是什么样', '取消节日预览']],
         ['只查看，不执行', ['看看哪些灯亮着', '主卧顶灯开了吗', '查看设备状态']],
         ['试探边界', ['别关客厅灯', '空调调到99度', '取消']],
       ]
@@ -1071,6 +1181,207 @@ $('#demo').onclick = () => {
   lab.s.curtains = [...tour.saved.s.curtains];
   advance();
 };
+// Global festival sensing: top-left warm banner + 3D house decorations + subtle atmospheric particles.
+function syncFestival() {
+  if (typeof getFestivalState !== 'function') return;
+  const state = getFestivalState(
+    new Date(),
+    residentUI.prefs.country || 'CN',
+    residentUI.prefs.festivalPreview || 'auto',
+    festivalPreviewLabel,
+  );
+  currentFestivalState = state;
+  const banner = $('#festivalBanner');
+  const atmo = $('#festivalAtmosphere');
+  const decorOn = residentUI.prefs.festivalDecor !== false;
+  if (banner) {
+    if (state.active) {
+      const m = state.themeMeta || FESTIVAL_THEMES.celebration;
+      banner.hidden = false;
+      banner.dataset.mode = 'active';
+      banner.style.setProperty('--fest-accent', m.accent);
+      banner.style.setProperty('--fest-glow', m.glow);
+      banner.innerHTML = `<span class="festIcon" aria-hidden="true">${m.icon}</span><span class="festCopy"><strong>${escapeHTML(state.active.name)}<em>${escapeHTML(state.active.category)}</em></strong><small>${escapeHTML(state.active.tip)}</small></span>`;
+      banner.title = `${state.countryLabel} · ${state.active.name}（点击调整国家或节日设置）`;
+    } else if (state.upcoming && state.upcoming.daysAway <= 7) {
+      banner.hidden = false;
+      banner.dataset.mode = 'upcoming';
+      banner.style.setProperty('--fest-accent', '#c7b0ff');
+      banner.style.setProperty('--fest-glow', 'rgba(186, 152, 255, 0.14)');
+      banner.innerHTML = `<span class="festIcon" aria-hidden="true">🗓️</span><span class="festCopy"><strong>${escapeHTML(state.upcoming.name)}<em>${state.upcoming.daysAway === 1 ? '明天' : `${state.upcoming.daysAway}天后`}</em></strong><small>${escapeHTML(state.countryLabel)} · ${escapeHTML(state.upcoming.date)}即将到来</small></span>`;
+      banner.title = '点击调整所在国家与节日设置';
+    } else {
+      banner.hidden = true;
+    }
+    const rosterHud = $('#rosterHud');
+    if (rosterHud) {
+      rosterHud.hidden = banner.hidden && !$('#petHudList')?.children.length && !$('#residentHudList')?.children.length;
+    }
+  }
+  const activeTheme = decorOn && state.active ? state.theme : '';
+  camera?.setFestival?.(activeTheme);
+  if (atmo) {
+    if (activeTheme) {
+      const m = state.themeMeta || FESTIVAL_THEMES.celebration;
+      atmo.hidden = false;
+      atmo.dataset.particle = m.particle || 'spark';
+      atmo.style.setProperty('--fest-accent', m.accent);
+      atmo.style.setProperty('--fest-glow', m.glow);
+      if (!atmo.children.length) {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 16; i++) {
+          const sp = document.createElement('i');
+          sp.style.setProperty('--fx', `${((i * 19 + 7) % 94) + 3}%`);
+          sp.style.setProperty('--fd', `${6 + (i % 5) * 1.9}s`);
+          sp.style.setProperty('--fdelay', `${-((i * 1.37) % 9)}s`);
+          sp.style.setProperty('--fs', `${0.7 + (i % 4) * 0.25}`);
+          frag.appendChild(sp);
+        }
+        atmo.appendChild(frag);
+      }
+    } else {
+      atmo.hidden = true;
+    }
+  }
+}
+$('#festivalBanner')?.addEventListener('click', () => {
+  $('#residentSettings')?.click();
+  setTimeout(() => $('#residentCountry')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+});
+setInterval(syncFestival, 10 * 60 * 1000);
+
+// Room screenshot share modal (copy image to clipboard / download PNG / native share).
+let lastShareBlob = null;
+let lastShareRaw = null;
+function renderShareComposite(includeMeta) {
+  const srcCanvas = lastShareRaw;
+  if (!srcCanvas) return;
+  const sw = srcCanvas.width || 1280;
+  const sh = srcCanvas.height || 720;
+  const footerH = includeMeta ? Math.max(76, Math.round(sh * 0.085)) : 0;
+  const out = document.createElement('canvas');
+  out.width = sw;
+  out.height = sh + footerH;
+  const ctx = out.getContext('2d');
+  // Rich dark backdrop behind transparent WebGL background
+  const bg = ctx.createLinearGradient(0, 0, sw, sh + footerH);
+  bg.addColorStop(0, '#141322');
+  bg.addColorStop(0.55, '#19172a');
+  bg.addColorStop(1, '#11101c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, sw, sh + footerH);
+  ctx.drawImage(srcCanvas, 0, 0, sw, sh);
+  if (includeMeta) {
+    ctx.fillStyle = 'rgba(18, 17, 30, 0.94)';
+    ctx.fillRect(0, sh, sw, footerH);
+    ctx.fillStyle = 'rgba(192, 173, 255, 0.28)';
+    ctx.fillRect(0, sh, sw, 2);
+    const padX = Math.round(sw * 0.028);
+    const titleSize = Math.max(18, Math.round(footerH * 0.31));
+    const subSize = Math.max(12, Math.round(footerH * 0.21));
+    ctx.fillStyle = '#f2eeff';
+    ctx.font = `600 ${titleSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+    ctx.textBaseline = 'middle';
+    const festText = currentFestivalState?.active ? ` · ${currentFestivalState.themeMeta?.icon || ''} ${currentFestivalState.active.name}` : '';
+    ctx.fillText(`栖光 Qiguang${festText}`, padX, sh + footerH * 0.36);
+
+    const members = [
+      ...(camera?.residents || []).map((r) => `${r.name}(${r.room})`),
+      ...(camera?.pets || []).map((p) => `${p.name}(${p.room})`),
+    ].join(' · ');
+    ctx.fillStyle = '#b9b4cf';
+    ctx.font = `400 ${subSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+    ctx.fillText(members || '实景 3D 智能住宅', padX, sh + footerH * 0.72);
+
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const wxCity = $('#wxCity')?.textContent?.trim() || '';
+    const wxTemp = $('#wxTemp')?.textContent?.trim() || '';
+    const rightInfo = [wxCity && wxCity !== '室外天气' ? `${wxCity} ${wxTemp}`.trim() : '', dateStr].filter(Boolean).join(' · ');
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#c8c3df';
+    ctx.fillText(rightInfo, sw - padX, sh + footerH * 0.54);
+  }
+  const img = $('#sharePreviewImg');
+  if (img) img.src = out.toDataURL('image/png');
+  out.toBlob((blob) => {
+    lastShareBlob = blob;
+    const nativeBtn = $('#shareNative');
+    if (nativeBtn && blob) {
+      try {
+        const file = new File([blob], 'qiguang-home.png', { type: 'image/png' });
+        nativeBtn.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+      } catch {
+        nativeBtn.hidden = true;
+      }
+    }
+  }, 'image/png');
+}
+
+function captureAndOpenShare() {
+  const source = camera?.captureFrame?.() || $('#homePic');
+  if (!source) {
+    toast('当前画布暂不可截图，请稍后重试。');
+    return;
+  }
+  const copy = document.createElement('canvas');
+  copy.width = source.width || 1280;
+  copy.height = source.height || 720;
+  copy.getContext('2d').drawImage(source, 0, 0, copy.width, copy.height);
+  lastShareRaw = copy;
+  $('#shareNotice').textContent = '';
+  renderShareComposite($('#shareMetaToggle')?.checked !== false);
+  const dlg = $('#shareDialog');
+  if (dlg && !dlg.open) dlg.showModal();
+}
+
+$('#shareShot')?.addEventListener('click', captureAndOpenShare);
+$('#shareRetake')?.addEventListener('click', () => {
+  captureAndOpenShare();
+  $('#shareNotice').textContent = '已重新截取当前 3D 房间画面。';
+});
+$('#shareMetaToggle')?.addEventListener('change', (e) => {
+  renderShareComposite(e.target.checked);
+});
+$('#shareClose')?.addEventListener('click', () => $('#shareDialog')?.close());
+$('#shareDialog')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+$('#shareCopy')?.addEventListener('click', async () => {
+  if (!lastShareBlob) return;
+  try {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      throw new Error('当前浏览器不支持直接复制图像，请使用「下载 PNG」。');
+    }
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': lastShareBlob })]);
+    $('#shareNotice').textContent = '已复制房间截图到剪贴板，可直接粘贴分享！';
+    toast('已复制房间截图到剪贴板');
+  } catch (err) {
+    $('#shareNotice').textContent = err?.message || '复制失败，请点击「下载 PNG」保存图像。';
+  }
+});
+$('#shareDownload')?.addEventListener('click', () => {
+  const img = $('#sharePreviewImg');
+  if (!img?.src) return;
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const a = document.createElement('a');
+  a.href = img.src;
+  a.download = `栖光-实景住宅-${stamp}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  $('#shareNotice').textContent = '已开始下载高清 PNG 截图。';
+});
+$('#shareNative')?.addEventListener('click', async () => {
+  if (!lastShareBlob || !navigator.share) return;
+  try {
+    const file = new File([lastShareBlob], 'qiguang-home.png', { type: 'image/png' });
+    await navigator.share({ title: '栖光 · 实景住宅', text: '来看看我的栖光 3D 实景住宅！', files: [file] });
+  } catch {}
+});
+
 const assistant = createAssistant();
 syncWakeWord(false);
+syncFestival();
 render();
