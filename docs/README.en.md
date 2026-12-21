@@ -2,7 +2,8 @@
 
 # Qiguang · 栖光
 
-**An interactive, voice-controlled 3D smart-home simulator that feels alive**
+**Where light settles, and home comes alive.**
+*栖居光影之间，让家有呼吸、有回应、有温度。*
 
 Combine a rotatable WebGL 2 apartment, 10 dimmable lighting circuits, 3 animated curtains, live outdoor weather & daylight, **DeepSeek / OpenAI-compatible LLM control**, local speech recognition, **fast 5-language streaming neural TTS (ZH / EN / JA / KO / FR)**, an autonomous 3D resident, and a longhair cat companion (**Cancan**) in a single browser viewport.
 
@@ -21,6 +22,17 @@ Combine a rotatable WebGL 2 apartment, 10 dimmable lighting circuits, 3 animated
 </div>
 
 > **Note**: Qiguang is a local smart-home simulator and does not control real hardware by default. Device states, resident routines, and cat behavior are simulated locally. All scene assets are original works created by the project author and do not contain real user recordings, photos, videos, or architectural survey data.
+
+---
+
+## The Story Behind "Qiguang (栖光)"
+
+- **Qi (栖)** means to roost, rest, and dwell in peace—a living home where curtains open with the dawn, a longhair cat named **Cancan** naps on the sofa, beds, or TV stand, and a gentle voice companion **Miya (小栖)** listens at your pace.
+- **Guang (光)** is both the live daylight streaming across the balcony and the warm glow of ten lighting circuits—a quiet kind of intelligence that steps behind the light and answers only when needed.
+
+> At sunrise, real outdoor light touches the balcony floor first. The sheer curtains glide open, and Cancan hops down from the quilt to curl up in a patch of sunlight on the sofa. When dusk brings a touch of rain, there are no cold menus to hunt through—just call out *"Hi Miya"* (or *"你好，小栖"*) like speaking to an old friend. The living room pendant warms the air, *"Night by the Window"* begins to play, the resident politely knocks before entering Mom's room, and pauses their routine to come play with Cancan when you ask.
+>
+> **Qiguang is a home that breathes—where light settles, and home comes alive.**
 
 ---
 

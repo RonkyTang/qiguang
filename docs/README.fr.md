@@ -2,7 +2,8 @@
 
 # Qiguang · 栖光
 
-**Un simulateur de maison intelligente en 3D, interactif, vocal et vivant**
+**Là où la lumière se pose, et où la maison prend vie.**
+*Where light settles, and home comes alive.*
 
 Réunissez un appartement WebGL 2 orientable, 10 circuits d’éclairage, 3 rideaux animés, la météo et le cycle jour/nuit en direct, le contrôle **LLM DeepSeek / compatible OpenAI**, la reconnaissance vocale locale **SenseVoice INT8**, la **synthèse vocale neuronale rapide en streaming dans 5 langues (ZH / EN / JA / KO / FR)**, un habitant autonome et son chat **Cancan** dans une seule fenêtre de navigateur.
 
@@ -21,6 +22,17 @@ Réunissez un appartement WebGL 2 orientable, 10 circuits d’éclairage, 3 ride
 </div>
 
 > **Remarque** : Qiguang est un simulateur domotique local qui ne pilote aucun appareil physique par défaut. Les états des équipements, la routine de l’habitant et le comportement du chat sont simulés localement. Toutes les ressources 3D sont des créations originales de l’auteur et ne contiennent aucune donnée personnelle, photo, vidéo ou enregistrement audio réel.
+
+---
+
+## L’histoire de « Qiguang (栖光) »
+
+- **Qi (栖)** évoque le refuge où l’on se pose en paix : un foyer vivant où les rideaux suivent le rythme du jour, où le chat **Cancan** somnole sur le canapé, les lits ou le meuble TV, et où **Miya (小栖)** vous accompagne d’une voix attentive.
+- **Guang (光)** désigne à la fois la lumière naturelle en direct sur le balcon et la chaleur des dix circuits d’éclairage : une intelligence discrète qui s’efface derrière la lumière pour ne répondre qu’au bon moment.
+
+> À l’aube, la lumière réelle du dehors effleure d’abord le sol du balcon. Les voilages s’ouvrent doucement, et Cancan saute du lit pour se blottir dans un rayon de soleil sur le canapé. Au crépuscule, quand la pluie s’invite, inutile de fouiller dans des menus froids : il suffit d’appeler *« Salut Miya »* ou *« Hi Miya »* comme on parle à une amie. La suspension du salon réchauffe l’atmosphère, *« Nuit à la fenêtre »* commence à jouer, l’habitant frappe poliment avant d’entrer dans la chambre de sa mère, et interrompt son quotidien pour venir jouer avec Cancan dès que vous le demandez.
+>
+> **Qiguang est une maison qui respire — là où la lumière se pose, et où la maison prend vie.**
 
 ---
 
