@@ -182,16 +182,72 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
   let gen = 0;
   let buffer = '';
   let streamContext = '';
+  let recentSpoken = '';
+  let spokenAt = 0;
   let active = false;
   let pendingQueue = [];
-  let draining = false;
+  let drainingGen = 0;
   let nextStart = 0;
   let activeSources = new Set();
+  let currentAudio = null;
+  let currentAudioUrl = '';
+  let currentEnvelope = null;
+  let cancelCurrentAudio = null;
   let idleCallbacks = [];
   let gainNode = null;
   let analyser = null;
   let meterData = null;
   let meterRaf = 0;
+
+  function buildWavEnvelope(buf) {
+    try {
+      if (!buf || buf.byteLength <= 44) return null;
+      const dv = new DataView(buf);
+      const sr = dv.getUint32(24, true) || 22050;
+      const hop = Math.max(1, Math.round(sr / 25));
+      const totalSamples = Math.floor((buf.byteLength - 44) / 2);
+      const frames = Math.ceil(totalSamples / hop);
+      const env = new Float32Array(frames);
+      for (let f = 0; f < frames; f++) {
+        const start = f * hop;
+        const end = Math.min(totalSamples, start + hop);
+        let sum = 0;
+        const step = Math.max(1, Math.floor((end - start) / 48));
+        let n = 0;
+        for (let i = start; i < end; i += step) {
+          const s = dv.getInt16(44 + i * 2, true) / 32768;
+          sum += s * s;
+          n++;
+        }
+        env[f] = Math.min(1, Math.sqrt(sum / Math.max(1, n)) * 3.8);
+      }
+      return { env, fps: 25 };
+    } catch {
+      return null;
+    }
+  }
+
+  function releaseAudioEl() {
+    const cancel = cancelCurrentAudio;
+    cancelCurrentAudio = null;
+    if (currentAudio) {
+      try {
+        currentAudio.onended = null;
+        currentAudio.onerror = null;
+        currentAudio.volume = 0;
+        currentAudio.pause();
+        currentAudio.removeAttribute('src');
+        currentAudio.load();
+      } catch {}
+      currentAudio = null;
+    }
+    if (currentAudioUrl) {
+      try { URL.revokeObjectURL(currentAudioUrl); } catch {}
+      currentAudioUrl = '';
+    }
+    currentEnvelope = null;
+    if (cancel) cancel();
+  }
 
   const setOrbState = (on) => {
     const btn = typeof document !== 'undefined' ? document.querySelector('#voiceToggle') : null;
@@ -203,7 +259,17 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
 
   function updateMeter() {
     meterRaf = 0;
-    if (!active || !analyser || !meterData) {
+    if (!active) {
+      window.qiguangVoiceLevel = 0;
+      return;
+    }
+    if (currentAudio && currentEnvelope) {
+      const idx = Math.floor((currentAudio.currentTime || 0) * currentEnvelope.fps);
+      window.qiguangVoiceLevel = currentEnvelope.env[Math.max(0, Math.min(currentEnvelope.env.length - 1, idx))] || 0;
+      meterRaf = requestAnimationFrame(updateMeter);
+      return;
+    }
+    if (!analyser || !meterData) {
       window.qiguangVoiceLevel = 0;
       return;
     }
@@ -256,7 +322,7 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
 
   function checkIdle(myGen) {
     if (myGen !== gen) return;
-    if (!pendingQueue.length && !activeSources.size && !draining) {
+    if (!pendingQueue.length && !activeSources.size && !currentAudio && drainingGen !== myGen) {
       setActive(false);
       if (idleCallbacks.length) {
         const cbs = idleCallbacks.splice(0);
@@ -270,6 +336,8 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
   function enqueueSegment(clean, lang, opts = {}) {
     const prefs = getPrefs();
     const myGen = gen;
+    recentSpoken = (recentSpoken + ' ' + clean).slice(-260);
+    spokenAt = Date.now();
     const controller = new AbortController();
     const payload = {
       text: clean,
@@ -290,7 +358,7 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
       .catch(() => null);
 
     pendingQueue.push({ myGen, controller, audioPromise });
-    if (!draining) void drain(myGen);
+    if (drainingGen !== myGen) void drain(myGen);
   }
 
   function enqueueClause(text, opts = {}) {
@@ -303,21 +371,66 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
       enqueueSegment(clean, opts.lang, opts);
       return;
     }
-    const fixedVoice = ['zh', 'en', 'ja', 'ko', 'fr'].includes(prefs.ttsVoice) ? prefs.ttsVoice : '';
-    const segments = splitTtsSegments(clean, fixedVoice || opts.lang || 'zh', streamContext);
+    // prefs.ttsVoice is only the Settings audition/preview selector ("试听语种");
+    // actual dialogue TTS must always follow the reply/dialogue language.
+    const baseLang = ['zh', 'en', 'ja', 'ko', 'fr'].includes(opts.lang) ? opts.lang : 'zh';
+    const segments = splitTtsSegments(clean, baseLang, streamContext);
     for (const seg of segments) {
       enqueueSegment(seg.text, seg.lang, opts);
     }
   }
 
+  function playViaHtmlAudio(wav, myGen) {
+    if (typeof Audio === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      if (myGen !== gen) return resolve(true);
+      const prefs = getPrefs();
+      const vol = Number.isFinite(prefs.ttsVolume) ? Math.min(1, Math.max(0, prefs.ttsVolume)) : 0.85;
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      const el = new Audio();
+      el.preload = 'auto';
+      el.playsInline = true;
+      el.volume = prefs.tts === false ? 0 : vol;
+      el.src = url;
+      currentAudio = el;
+      currentAudioUrl = url;
+      currentEnvelope = buildWavEnvelope(wav);
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (cancelCurrentAudio === cancel) cancelCurrentAudio = null;
+        if (currentAudio === el) releaseAudioEl();
+        else {
+          try { URL.revokeObjectURL(url); } catch {}
+        }
+        resolve(ok);
+      };
+      const cancel = () => done(true);
+      cancelCurrentAudio = cancel;
+      el.onended = () => done(true);
+      el.onerror = () => done(false);
+      setActive(true);
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.catch(() => done(false));
+      }
+    });
+  }
+
   async function drain(myGen) {
-    draining = true;
+    drainingGen = myGen;
     try {
       while (pendingQueue.length && myGen === gen) {
         const item = pendingQueue.shift();
         if (item.myGen !== gen) continue;
         const wav = await item.audioPromise;
         if (!wav || myGen !== gen) continue;
+        // Prefer HTMLAudioElement so browser/OS WebRTC AEC cancels TTS output from the mic (full-duplex barge-in).
+        const playedHtml = await playViaHtmlAudio(wav, myGen);
+        if (playedHtml || myGen !== gen) continue;
         if (!ensureAudio()) continue;
         let decoded;
         try {
@@ -346,19 +459,22 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
         }
       }
     } finally {
-      draining = false;
+      if (drainingGen === myGen) drainingGen = 0;
       checkIdle(myGen);
     }
   }
 
   function stop() {
     gen++;
+    drainingGen = 0;
     buffer = '';
     streamContext = '';
+    if (recentSpoken) spokenAt = Date.now();
     idleCallbacks = [];
     for (const item of pendingQueue) item.controller.abort();
     pendingQueue = [];
     nextStart = 0;
+    releaseAudioEl();
     const sources = [...activeSources];
     activeSources.clear();
     if (sources.length && gainNode && typeof ac !== 'undefined' && ac && ac.state === 'running') {
@@ -417,15 +533,18 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
   }
 
   function syncVolume() {
-    if (!gainNode || typeof ac === 'undefined' || !ac || !active) return;
     const prefs = getPrefs();
     const vol = Number.isFinite(prefs.ttsVolume) ? Math.min(1, Math.max(0, prefs.ttsVolume)) : 0.85;
+    if (currentAudio) {
+      currentAudio.volume = prefs.tts ? vol : 0;
+    }
+    if (!gainNode || typeof ac === 'undefined' || !ac || !active) return;
     gainNode.gain.setTargetAtTime(prefs.tts ? vol : 0, ac.currentTime, 0.02);
   }
 
   function whenIdle(fn) {
     if (typeof fn !== 'function') return;
-    if (!active && !pendingQueue.length && !activeSources.size && !draining) {
+    if (!active && !pendingQueue.length && !activeSources.size && !currentAudio && !drainingGen) {
       setTimeout(fn, 0);
       return;
     }
@@ -441,7 +560,10 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
     whenIdle,
     syncVolume,
     get speaking() {
-      return active || pendingQueue.length > 0;
+      return active || !!currentAudio || pendingQueue.length > 0;
+    },
+    get recentText() {
+      return recentSpoken && Date.now() - spokenAt < 4500 ? recentSpoken : '';
     },
   };
 }

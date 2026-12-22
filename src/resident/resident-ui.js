@@ -12,6 +12,7 @@ function createResidentUI() {
     sound: true,
     volume: 0.28,
     wakeWord: true,
+    fullDuplex: true,
     tts: true,
     ttsVoice: 'zh',
     ttsSpeed: 1,
@@ -201,6 +202,7 @@ function createResidentUI() {
         <section id="residentVoicePage" role="tabpanel" aria-labelledby="residentVoiceTab" hidden>
           <section><h3>${icon('Volume2')}小栖 / Miya 语音交互</h3>
             ${toggle('wakeWord', '语音唤醒', '免手势唤醒：中文说“你好 小栖”或“嗨 小栖”，其他语言说“Hi Miya”（纯本机离线监听）。')}
+            ${toggle('fullDuplex', '全双工语音打断', '语音播报期间可随时喊“你好 小栖 / Hi Miya”或说“停一下 / 别说了”立即打断并切换新指令。')}
             ${toggle('tts', '回复语音播报', '本地五语高速神经语音（中 / 英 / 日 / 韩 / 法），按回复语种自动切换并流式播报。')}
             <div class="residentRow residentVoiceRow"><span>试听语种</span><div class="ttsVoicePick"><select id="residentTtsVoice" data-pref="ttsVoice" aria-label="试听语种">${Object.entries(choices.ttsVoice).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select><button type="button" id="ttsPreview">${icon('Play')}试听</button></div></div>
             ${slider('ttsSpeed', '播报语速', 0.8, 1.3, 0.05)}
@@ -835,6 +837,7 @@ function createResidentUI() {
       const key = input.dataset.pref;
       const disabled =
         (key === 'volume' && !prefs.sound) ||
+        (key === 'fullDuplex' && !prefs.wakeWord) ||
         ((key === 'ttsVoice' || key === 'ttsSpeed' || key === 'ttsVolume') && !prefs.tts) ||
         (key === 'pace' && !prefs.auto) ||
         (key === 'magic' && prefs.mode === 'instant');

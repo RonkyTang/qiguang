@@ -184,7 +184,205 @@ const { extractStreamedReply } = new Function(readText('model-command.js') + '\n
   assert.equal(detectDialogLang('Rien, merci !', 'en'), 'fr');
   assert.equal(detectDialogLang('...', 'en'), 'en');
 
-  console.log('PASS 5-language TTS clause splitting, streamed reply extraction, wake-word matching, and TTS gateway route');
+  // 6. Regression: Settings preview selector (prefs.ttsVoice = 'ja') must NEVER hijack Chinese wake/reply TTS
+  const spokenPayloads = [];
+  const createPlayer = new Function(
+    'document',
+    'fetch',
+    readText('tts.js') + '\nreturn createTtsPlayer;',
+  )(
+    {
+      hidden: false,
+      querySelector: (sel) => (sel === 'meta[name="qiguang-tts"]' ? {} : null),
+    },
+    async (_url, init) => {
+      spokenPayloads.push(JSON.parse(init.body));
+      return { ok: false, arrayBuffer: async () => new ArrayBuffer(0) };
+    },
+  );
+  const player = createPlayer(() => ({ tts: true, ttsVoice: 'ja', ttsSpeed: 1, ttsVolume: 0.85 }));
+  player.speak('我在，请说。', { lang: 'zh' });
+  assert.equal(spokenPayloads.length, 1);
+  assert.equal(spokenPayloads[0].lang, 'zh');
+  assert.equal(spokenPayloads[0].text, '我在，请说。');
+
+  player.speak('好的，已经帮你打开客厅吊灯啦。', { lang: 'zh' });
+  assert.equal(spokenPayloads.length, 2);
+  assert.equal(spokenPayloads[1].lang, 'zh');
+
+  player.speak('はい、リビングの照明をつけました。', { lang: 'ja' });
+  assert.equal(spokenPayloads.length, 3);
+  assert.equal(spokenPayloads[2].lang, 'ja');
+
+  // 7. Full-duplex barge-in wake matching, stop phrases, mid-utterance wake, and echo suppression
+  assert.equal(
+    matchWakeWord('我是小栖，今天深圳天气晴朗。', { bargeIn: true, spokenText: '我是小栖，今天深圳天气晴朗。' }),
+    null,
+    'Assistant own spoken echo must not trigger barge-in',
+  );
+  assert.equal(
+    matchWakeWord('今天深圳天气', { bargeIn: true, spokenText: '我是小栖，今天深圳天气晴朗，温度20度。' }),
+    null,
+    'Partial echo substring must be ignored during TTS playback',
+  );
+  assert.deepEqual(
+    matchWakeWord('天气晴朗你好小栖，把客厅灯关了', { bargeIn: true, spokenText: '今天深圳天气晴朗' }),
+    { lang: 'zh', wakeText: '你好，小栖', command: '把客厅灯关了', bargeIn: true },
+  );
+  // Regression: even when >72% of the clip is residual TTS echo, explicit wake word or stop phrase MUST still interrupt!
+  assert.deepEqual(
+    matchWakeWord('今天深圳天气非常晴朗适合出门散步你好小栖', {
+      bargeIn: true,
+      spokenText: '今天深圳天气非常晴朗适合出门散步温度二十度',
+    }),
+    { lang: 'zh', wakeText: '你好，小栖', command: '', bargeIn: true },
+  );
+  assert.deepEqual(
+    matchWakeWord('今天深圳天气非常晴朗适合出门散步停一下', {
+      bargeIn: true,
+      spokenText: '今天深圳天气非常晴朗适合出门散步温度二十度',
+    }),
+    { lang: 'zh', wakeText: '停一下', command: '', bargeIn: true, interruptOnly: true },
+  );
+  assert.deepEqual(
+    matchWakeWord('小栖，看看圣诞节是什么样', { bargeIn: true, spokenText: '今天深圳天气晴朗' }),
+    { lang: 'zh', wakeText: '小栖', command: '看看圣诞节是什么样', bargeIn: true },
+  );
+  assert.deepEqual(
+    matchWakeWord('小栖，停一下', { bargeIn: true, spokenText: '今天深圳天气晴朗' }),
+    { lang: 'zh', wakeText: '停一下', command: '', bargeIn: true, interruptOnly: true },
+  );
+  assert.deepEqual(
+    matchWakeWord('别说了', { bargeIn: true, spokenText: '今天深圳天气晴朗' }),
+    { lang: 'zh', wakeText: '别说了', command: '', bargeIn: true, interruptOnly: true },
+  );
+  assert.deepEqual(
+    matchWakeWord('停一下，打开客厅吊灯', { bargeIn: true, spokenText: '今天深圳天气晴朗' }),
+    { lang: 'zh', wakeText: '停一下', command: '打开客厅吊灯', bargeIn: true, interruptOnly: false },
+  );
+  assert.deepEqual(
+    matchWakeWord('Hi Miya, turn off the lights', { bargeIn: true, spokenText: 'The weather today is sunny.' }),
+    { lang: 'en', wakeText: 'Hi Miya', command: 'turn off the lights', bargeIn: true },
+  );
+  assert.deepEqual(
+    matchWakeWord('Stop', { bargeIn: true, spokenText: 'The weather today is sunny.' }),
+    { lang: 'en', wakeText: 'Stop', command: '', bargeIn: true, interruptOnly: true },
+  );
+  assert.equal(matchWakeWord('别说了'), null, 'Stop phrase must NOT trigger when assistant is silent');
+  assert.equal(matchWakeWord('小栖'), null, 'Bare short name must NOT trigger when assistant is silent');
+
+  // 8. Full-duplex createWakeWordController: stays active while isSpeaking()===true, suppresses echo, fires barge-in
+  const { createWakeWordController } = new Function(readText('wake.js') + '\nreturn { createWakeWordController };')();
+  let mockProcessor = null;
+  let mockSpeaking = true;
+  let mockSpokenText = '今天深圳天气晴朗，非常适合出门散步。';
+  const wakeHits = [];
+  const fetchCalls = [];
+  const nextResponses = ['今天深圳天气晴朗', '晴朗你好小栖，把客厅灯关了'];
+  class MockAudioContext {
+    sampleRate = 16000;
+    state = 'running';
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createScriptProcessor() {
+      mockProcessor = { connect() {}, disconnect() {}, onaudioprocess: null };
+      return mockProcessor;
+    }
+    destination = {};
+    async resume() {}
+    async close() {}
+  }
+  const fakeBrowser = {
+    AudioContext: MockAudioContext,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    document: { querySelector: (sel) => (sel === 'meta[name="qiguang-asr"]' ? {} : null) },
+    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } },
+    fetch: async (url) => {
+      fetchCalls.push(url);
+      const text = nextResponses.shift() || '';
+      return { ok: true, json: async () => ({ text }) };
+    },
+  };
+  const wakeCtrl = createWakeWordController({
+    browser: fakeBrowser,
+    isPaused: () => false,
+    isSpeaking: () => mockSpeaking,
+    getSpokenText: () => mockSpokenText,
+    onWake: (hit) => wakeHits.push(hit),
+  });
+  await wakeCtrl.enable();
+  const feedToneAndPause = (amp) => {
+    const voiced = new Float32Array(2048);
+    for (let i = 0; i < voiced.length; i++) voiced[i] = amp * Math.sin(i * 0.15);
+    const silence = new Float32Array(2048);
+    // ~0.5s voiced + ~0.4s pause at 16kHz
+    for (let k = 0; k < 4; k++) {
+      mockProcessor.onaudioprocess({ inputBuffer: { getChannelData: () => voiced }, outputBuffer: { getChannelData: () => new Float32Array(2048) } });
+    }
+    for (let k = 0; k < 3; k++) {
+      mockProcessor.onaudioprocess({ inputBuffer: { getChannelData: () => silence }, outputBuffer: { getChannelData: () => new Float32Array(2048) } });
+    }
+  };
+  // First clip returns echo of TTS -> must be suppressed (0 wakeHits)
+  feedToneAndPause(0.05);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(fetchCalls[0], '/voice/transcribe?wake=1&barge=1');
+  assert.equal(wakeHits.length, 0, 'Echo during TTS must not fire onWake');
+
+  // Second clip returns barge-in command -> must immediately trigger onWake with bargeIn:true
+  feedToneAndPause(0.05);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(wakeHits.length, 1);
+  assert.deepEqual(wakeHits[0], { lang: 'zh', wakeText: '你好，小栖', command: '把客厅灯关了', bargeIn: true });
+  wakeCtrl.disable();
+
+  // 9. HTMLAudioElement TTS playback + instant barge-in stop() -> immediate next speak() without deadlock
+  const playedAudios = [];
+  class MockHtmlAudio {
+    constructor() {
+      this.paused = false;
+      this.volume = 1;
+      playedAudios.push(this);
+    }
+    play() { return Promise.resolve(); }
+    pause() { this.paused = true; }
+    removeAttribute() {}
+    load() {}
+  }
+  const fakeWav = new ArrayBuffer(44 + 640);
+  const createHtmlTts = new Function(
+    'document',
+    'fetch',
+    'Audio',
+    'URL',
+    'window',
+    readText('tts.js') + '\nreturn createTtsPlayer;',
+  )(
+    { hidden: false, querySelector: (sel) => (sel === 'meta[name="qiguang-tts"]' ? {} : null) },
+    async () => ({ ok: true, arrayBuffer: async () => fakeWav }),
+    MockHtmlAudio,
+    { createObjectURL: () => 'blob:mock-wav', revokeObjectURL() {} },
+    {},
+  );
+  const htmlPlayer = createHtmlTts(() => ({ tts: true, ttsVoice: 'zh', ttsSpeed: 1, ttsVolume: 0.85 }));
+  htmlPlayer.speak('第一段很长的语音内容。', { lang: 'zh' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(playedAudios.length, 1);
+  assert.equal(htmlPlayer.speaking, true);
+  // Barge-in interrupts mid-playback and immediately speaks a new reply
+  htmlPlayer.stop();
+  assert.equal(playedAudios[0].paused, true);
+  assert.equal(htmlPlayer.speaking, false);
+  htmlPlayer.speak('第二段新的回复。', { lang: 'zh' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(playedAudios.length, 2, 'Second speak() after barge-in stop() must start immediately');
+  assert.equal(htmlPlayer.speaking, true);
+  playedAudios[1].onended();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(htmlPlayer.speaking, false);
+
+  console.log('PASS 5-language TTS clause splitting, streamed reply extraction, wake-word matching, full-duplex barge-in, and TTS gateway route');
 })().catch((err) => {
   console.error(err);
   process.exitCode = 1;

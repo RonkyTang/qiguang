@@ -217,6 +217,7 @@ function createAssistant() {
   let wakeState = 'off';
   let followUpListen = false;
   let dialogLang = 'zh';
+  let interruptHandler = null;
   const speechLabels = {
     zh: { idle: '', starting: '正在准备语音…', listening: '正在听…', processing: '正在识别…' },
     en: { idle: '', starting: 'Starting voice…', listening: 'Listening…', processing: 'Recognizing…' },
@@ -228,7 +229,7 @@ function createAssistant() {
     zh: {
       typeIn: '改用打字',
       orbActive: '再点结束 · Esc 取消',
-      orbWake: '语音唤醒待命中（说“你好 小栖” / “嗨 小栖” / “Hi Miya”）· 点击直接说话',
+      orbWake: '全双工唤醒待命中（说“你好 小栖 / Hi Miya”，播报时也可随时打断）· 点击直接说话',
       orbIdle: '点击说话',
       ariaActive: '结束语音输入',
       ariaIdle: '小栖 / Miya，点击说话',
@@ -347,8 +348,9 @@ function createAssistant() {
       const active = state !== 'idle';
       if (!active) {
         followUpListen = false;
-        if (typeof residentUI !== 'undefined' && residentUI.prefs.wakeWord && wake && !wake.active) {
-          void wake.enable();
+        if (typeof residentUI !== 'undefined' && residentUI.prefs.wakeWord && wake) {
+          if (!wake.active) void wake.enable();
+          else wake.resumeContext();
         }
       }
       voice.dataset.state = state;
@@ -384,27 +386,75 @@ function createAssistant() {
   });
   const wake = typeof createWakeWordController === 'function' ? createWakeWordController({
     isPaused() {
-      return document.hidden || !!review || !!tour || !!$('dialog[open]') || speech.state !== 'idle' || (typeof tts !== 'undefined' && tts.speaking);
+      const speaking = typeof tts !== 'undefined' && tts.speaking;
+      const duplex = typeof residentUI === 'undefined' || residentUI.prefs.fullDuplex !== false;
+      return document.hidden || !!review || !!tour || !!$('dialog[open]') || speech.state !== 'idle' || (speaking && !duplex);
+    },
+    isSpeaking() {
+      return typeof tts !== 'undefined' && tts.speaking;
+    },
+    getSpokenText() {
+      return typeof tts !== 'undefined' ? tts.recentText : '';
     },
     onState(next) {
       wakeState = next;
-      if (next === 'armed') voice.dataset.wake = 'armed';
-      else delete voice.dataset.wake;
+      if (next === 'armed') {
+        voice.dataset.wake = 'armed';
+        if (typeof residentUI === 'undefined' || residentUI.prefs.fullDuplex !== false) {
+          voice.dataset.duplex = 'true';
+        }
+      } else {
+        delete voice.dataset.wake;
+        delete voice.dataset.duplex;
+      }
       updateOrbTitle();
     },
-    onWake({ lang, wakeText, command }) {
+    onWake({ lang, wakeText, command, bargeIn = false, interruptOnly = false }) {
       if (document.hidden || review || tour || $('dialog[open]')) return;
       show();
       unlock();
+      // Immediately silence TTS and cancel any in-flight LLM stream (full-duplex barge-in).
+      interruptHandler?.();
       if (typeof tts !== 'undefined') tts.stop();
       if (typeof residentUI !== 'undefined') residentUI.sound('wake');
       const nextLang = command && typeof detectDialogLang === 'function' ? detectDialogLang(command, lang) : lang;
       setDialogLang(nextLang);
+      if (interruptOnly) {
+        post(escapeHTML(wakeText), 'bubble');
+        const pausedMsg = {
+          zh: '好的，已暂停播报。',
+          ja: 'はい、読み上げを止めました。',
+          ko: '네, 음성을 멈췄어요.',
+          fr: 'D’accord, j’arrête de parler.',
+          en: 'Okay, paused.',
+        }[nextLang] || 'Okay, paused.';
+        post(`<div class="reply">${escapeHTML(pausedMsg)}</div>`);
+        return;
+      }
       if (command) {
         say(command, false, { fromVoice: true, lang: nextLang });
         return;
       }
       post(escapeHTML(wakeText), 'bubble');
+      const beginListen = () => {
+        if (!document.hidden && !review && !tour && !$('dialog[open]') && speech.state === 'idle') {
+          followUpListen = true;
+          speech.start();
+        }
+      };
+      if (bargeIn) {
+        // On full-duplex barge-in with a bare wake word, open the mic immediately without waiting for greeting TTS.
+        const listenPrompt = {
+          zh: '我在听，请说。',
+          ja: 'はい、どうぞ。',
+          ko: '네, 말씀하세요.',
+          fr: 'Je vous écoute.',
+          en: "I'm listening.",
+        }[lang] || "I'm listening.";
+        post(`<div class="reply">${escapeHTML(listenPrompt)}</div>`);
+        beginListen();
+        return;
+      }
       const greet = {
         zh: '我在，请说。',
         ja: 'はい、Miyaです。どうぞ。',
@@ -413,13 +463,7 @@ function createAssistant() {
         en: "I'm here. How can I help?",
       }[lang] || "I'm here. How can I help?";
       post(`<div class="reply">${escapeHTML(greet)}</div>`);
-      const beginListen = () => {
-        if (!document.hidden && !review && !tour && !$('dialog[open]') && speech.state === 'idle') {
-          followUpListen = true;
-          speech.start();
-        }
-      };
-      if (typeof tts !== 'undefined') tts.speak(greet, { lang, onDone: beginListen });
+      if (typeof tts !== 'undefined') tts.speak(greet, { lang, forceLang: true, onDone: beginListen });
       else beginListen();
     },
     onError(message) {
@@ -431,6 +475,8 @@ function createAssistant() {
   voice.onclick = () => {
     if (review || tour) return;
     show();
+    wake?.abortPending?.();
+    interruptHandler?.();
     if (typeof tts !== 'undefined') tts.stop();
     if (speech.state === 'idle') unlock();
     speech.toggle();
@@ -492,9 +538,13 @@ function createAssistant() {
     },
     listen({ followUp = false } = {}) {
       if (document.hidden || review || tour || openPanel || $('dialog[open]') || speech.state !== 'idle') return false;
+      wake?.abortPending?.();
       followUpListen = !!followUp;
       speech.start();
       return true;
+    },
+    set onInterrupt(fn) {
+      interruptHandler = typeof fn === 'function' ? fn : null;
     },
     async setWakeWord(on) {
       if (!wake) return false;

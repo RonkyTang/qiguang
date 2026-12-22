@@ -11138,6 +11138,7 @@ function createResidentUI() {
     sound: true,
     volume: 0.28,
     wakeWord: true,
+    fullDuplex: true,
     tts: true,
     ttsVoice: 'zh',
     ttsSpeed: 1,
@@ -11327,6 +11328,7 @@ function createResidentUI() {
         <section id="residentVoicePage" role="tabpanel" aria-labelledby="residentVoiceTab" hidden>
           <section><h3>${icon('Volume2')}小栖 / Miya 语音交互</h3>
             ${toggle('wakeWord', '语音唤醒', '免手势唤醒：中文说“你好 小栖”或“嗨 小栖”，其他语言说“Hi Miya”（纯本机离线监听）。')}
+            ${toggle('fullDuplex', '全双工语音打断', '语音播报期间可随时喊“你好 小栖 / Hi Miya”或说“停一下 / 别说了”立即打断并切换新指令。')}
             ${toggle('tts', '回复语音播报', '本地五语高速神经语音（中 / 英 / 日 / 韩 / 法），按回复语种自动切换并流式播报。')}
             <div class="residentRow residentVoiceRow"><span>试听语种</span><div class="ttsVoicePick"><select id="residentTtsVoice" data-pref="ttsVoice" aria-label="试听语种">${Object.entries(choices.ttsVoice).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select><button type="button" id="ttsPreview">${icon('Play')}试听</button></div></div>
             ${slider('ttsSpeed', '播报语速', 0.8, 1.3, 0.05)}
@@ -11961,6 +11963,7 @@ function createResidentUI() {
       const key = input.dataset.pref;
       const disabled =
         (key === 'volume' && !prefs.sound) ||
+        (key === 'fullDuplex' && !prefs.wakeWord) ||
         ((key === 'ttsVoice' || key === 'ttsSpeed' || key === 'ttsVolume') && !prefs.tts) ||
         (key === 'pace' && !prefs.auto) ||
         (key === 'magic' && prefs.mode === 'instant');
@@ -19092,8 +19095,94 @@ const KO_WAKE_RE =
 const FR_WAKE_RE =
   /^(?:bonjour|salut)[\s,，。.!?！？\-']*(?:miya|mia|meya)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
 
+const BARGE_STOP_ZH_RE =
+  /(?:先)?(停一下|停下|暂停|别说了|不要说了|不用说了|别讲了|闭嘴|打断一下|等一下|等会|等等|好了好了)(?:[\s,，。！？!?、:：·\-]+([\s\S]*)|$)/u;
+
+const BARGE_STOP_ZH_HEAD_RE =
+  /^(?:停|可以了|行了)(?:[\s,，。！？!?、:：·\-]+([\s\S]*)|$)/u;
+
+const BARGE_STOP_EN_RE =
+  /(?:^|[\s,，。.!?！？])(stop|wait|hold\s+on|hang\s+on|pause|quiet|shut\s+up|never\s+mind|enough|cancel)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
+
+const BARGE_STOP_JA_RE =
+  /(止めて|やめて|ストップ|ちょっと待って|待って|静かに)(?:[\s,，。、！？!?]+([\s\S]*)|$)/u;
+
+const BARGE_STOP_KO_RE =
+  /(멈춰|그만|잠깐|잠깐만|스톱|조용히)(?:[\s,，。.!?！？]+([\s\S]*)|$)/u;
+
+const BARGE_STOP_FR_RE =
+  /(?:^|[\s,，。.!?！？])(arrête|arrete|attends|tais-toi|taisez-vous|assez)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
+
+const MID_ZH_WAKE_RE = new RegExp(
+  `(?:你好|您好|嗨|嘿|海|哈|hi|hey)[\\s,，。！？!?、·\\-]*${XIAOQI_SYLLABLES}[\\s,，。！？!?、:：·\\-]*([\\s\\S]*)$`,
+  'iu',
+);
+
+const MID_EN_WAKE_RE =
+  /(?:^|[\s,，。.!?！？\u4E00-\u9FFF])(?:hi|hie|hai|hey|high)[\s,，。.!?！？\-']*(?:miya|mia|meeya|meya|maya|miia|meia|mier|miar|mila|mira|mi\s+ya|me\s+ya)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
+
+const MID_EN_TRANSLIT_RE =
+  /(?:嗨|嘿|海|哈|hi|hey)[\s,，。！？!?、·\-]*(?:miya|mia|米娅|米亚|米雅|米呀|咪娅|咪呀)(?:[\s,，。！？!?、:：·\-]+([\s\S]*)|$)/iu;
+
+const MID_JA_WAKE_RE =
+  /(?:ハイ|はい|ヘイ|へい)[\s,，。、・！？!?]*(?:[ミみメめマま][ヤやアあゃャラら]|miya|mia)[\s,，。、！？!?]*([\s\S]*)$/iu;
+
+const MID_KO_WAKE_RE =
+  /(?:하이|헤이)[\s,，。.!?！？]*(?:미야|미아|메야|miya|mia)(?:[\s,，。.!?！？]+([\s\S]*)|$)/iu;
+
+const MID_FR_WAKE_RE =
+  /(?:bonjour|salut)[\s,，。.!?！？\-']*(?:miya|mia|meya)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
+
+const BARGE_SHORT_ZH_RE = new RegExp(
+  `^(?:那个|喂|诶|哎|嗯)?[\\s,，。！？!?、·\\-]*${XIAOQI_SYLLABLES}(?:[\\s,，。！？!?、:：·\\-]*${XIAOQI_SYLLABLES})*(?:[\\s,，。！？!?、:：·\\-]+([\\s\\S]*)|$)`,
+  'u',
+);
+
+const BARGE_SHORT_MIYA_RE =
+  /^(?:hey|yo|uh|um)?[\s,，。.!?！？\-']*(?:miya|mia)(?:[\s,，。.!?！？:\-]+([\s\S]*)|$)/i;
+
 const FRENCH_DIALOG_HINT =
   /[àâäçéèêëîïôöùûüÿœæÀÂÄÇÉÈÊËÎÏÔÖÙÛÜŸŒÆ]|\b(bonjour|bonsoir|merci|salut|oui|non|rien|voilà|d'accord|lumière|lumières|rideau|rideaux|salon|chambre|cuisine|fermer|ouvrir|allumer|éteindre|climatisation|musique|c'est|j'ai)\b/i;
+
+function normalizeForEcho(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\s,，。.!?！？、:：;；·\-~"'“”‘’()（）【】「」『』]/g, '');
+}
+
+function isLikelyEcho(candidate, spokenText) {
+  const cand = normalizeForEcho(candidate);
+  const spoken = normalizeForEcho(spokenText);
+  if (!cand || !spoken) return false;
+  if (cand.length >= 2 && spoken.includes(cand)) return true;
+  if (cand.length >= 4) {
+    let hits = 0;
+    const total = cand.length - 1;
+    for (let i = 0; i < total; i++) {
+      if (spoken.includes(cand.slice(i, i + 2))) hits++;
+    }
+    if (hits / total >= 0.72) return true;
+  }
+  return false;
+}
+
+function isPureStopPhrase(cmd) {
+  const s = String(cmd || '').trim();
+  if (!s) return false;
+  const check = (rx) => {
+    const m = s.match(rx);
+    return !!m && !String(m[2] ?? m[1] ?? '').trim();
+  };
+  return (
+    (BARGE_STOP_ZH_HEAD_RE.test(s) && !s.replace(BARGE_STOP_ZH_HEAD_RE, '$1').trim()) ||
+    (/^(?:先)?(?:停一下|停下|暂停|别说了|不要说了|不用说了|别讲了|闭嘴|打断一下|等一下|等会|等等|好了好了)[。！？!?\s]*$/u.test(s)) ||
+    (/^(?:stop|wait|hold\s+on|hang\s+on|pause|quiet|shut\s+up|never\s+mind|enough|cancel)[.!?,\s]*$/i.test(s)) ||
+    (/^(?:止めて|やめて|ストップ|ちょっと待って|待って|静かに)[。！？!?\s]*$/u.test(s)) ||
+    (/^(?:멈춰|그만|잠깐|잠깐만|스톱|조용히)[.!?。\s]*$/u.test(s)) ||
+    (/^(?:arrête|arrete|attends|tais-toi|taisez-vous|assez)[.!?,\s]*$/i.test(s)) ||
+    check(/^$/)
+  );
+}
 
 function detectDialogLang(rawText, fallback = 'zh') {
   const text = String(rawText || '').trim();
@@ -19106,7 +19195,7 @@ function detectDialogLang(rawText, fallback = 'zh') {
   return fallback;
 }
 
-function matchWakeWord(rawText) {
+function matchWakeWord(rawText, { bargeIn = false, spokenText = '' } = {}) {
   const text = String(rawText || '')
     .trim()
     .replace(/^[\s,，。！？!?、·\-~"'“”‘’]+/, '');
@@ -19117,34 +19206,145 @@ function matchWakeWord(rawText) {
       .replace(/^[\s,，。！？!?、:：·\-~]+/, '')
       .trim();
 
+  const spokenNorm = normalizeForEcho(spokenText);
+  const phraseEchoed = (phrase) => {
+    const p = normalizeForEcho(phrase);
+    return !!p && !!spokenNorm && spokenNorm.includes(p);
+  };
+
+  const finalize = (hit) => {
+    if (!bargeIn) return hit;
+    // Strip trailing command if it is purely echoed from what TTS is currently saying.
+    const cmd = hit.command && isLikelyEcho(hit.command, spokenText) ? '' : hit.command;
+    const stopOnly = isPureStopPhrase(cmd);
+    return {
+      ...hit,
+      command: stopOnly ? '' : cmd,
+      bargeIn: true,
+      ...(stopOnly ? { interruptOnly: true } : {}),
+    };
+  };
+
+  // Explicit wake words are checked BEFORE full-string echo filtering so residual speaker audio
+  // in the same rolling window can NEVER discard a real "你好小栖" / "Hi Miya" barge-in!
   let m = text.match(ZH_NIHAO_RE);
-  if (m) return { lang: 'zh', wakeText: '你好，小栖', command: cleanCmd(m[1]) };
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
+    return finalize({ lang: 'zh', wakeText: '你好，小栖', command: cleanCmd(m[1]) });
+  }
 
   m = text.match(ZH_HI_RE);
-  if (m) return { lang: 'zh', wakeText: '嗨，小栖', command: cleanCmd(m[1]) };
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
+    return finalize({ lang: 'zh', wakeText: '嗨，小栖', command: cleanCmd(m[1]) });
+  }
 
   m = text.match(JA_WAKE_RE);
-  if (m) return { lang: 'ja', wakeText: 'Hi Miya', command: cleanCmd(m[1]) };
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
+    return finalize({ lang: 'ja', wakeText: 'Hi Miya', command: cleanCmd(m[1]) });
+  }
 
   m = text.match(KO_WAKE_RE);
-  if (m) return { lang: 'ko', wakeText: 'Hi Miya', command: cleanCmd(m[1]) };
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
+    return finalize({ lang: 'ko', wakeText: 'Hi Miya', command: cleanCmd(m[1]) });
+  }
 
   m = text.match(FR_WAKE_RE);
-  if (m) {
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
     const greet = /^salut/i.test(text) ? 'Salut Miya' : 'Bonjour Miya';
-    return { lang: 'fr', wakeText: greet, command: cleanCmd(m[1]) };
+    return finalize({ lang: 'fr', wakeText: greet, command: cleanCmd(m[1]) });
   }
 
   m = text.match(EN_WAKE_RE);
-  if (m) {
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
     const greet = /^he/i.test(text) ? 'Hey Miya' : 'Hi Miya';
-    return { lang: 'en', wakeText: greet, command: cleanCmd(m[1]) };
+    return finalize({ lang: 'en', wakeText: greet, command: cleanCmd(m[1]) });
   }
 
   m = text.match(EN_TRANSLIT_WAKE_RE);
-  if (m) {
+  if (m && (!bargeIn || !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0))))) {
     const greet = /^嘿/.test(text) ? 'Hey Miya' : 'Hi Miya';
-    return { lang: 'en', wakeText: greet, command: cleanCmd(m[1]) };
+    return finalize({ lang: 'en', wakeText: greet, command: cleanCmd(m[1]) });
+  }
+
+  if (!bargeIn) return null;
+
+  // Full-duplex barge-in matchers (while assistant is actively speaking):
+  // 1. Mid-utterance wake word (handles residual speaker echo words prepended before the user's wake phrase)
+  m = text.match(MID_ZH_WAKE_RE);
+  if (m && !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0)))) {
+    const matched = m[0];
+    const greet = /^(?:你好|您好)/.test(matched) ? '你好，小栖' : '嗨，小栖';
+    return finalize({ lang: 'zh', wakeText: greet, command: cleanCmd(m[1]) });
+  }
+  m = text.match(MID_JA_WAKE_RE);
+  if (m && !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0)))) {
+    return finalize({ lang: 'ja', wakeText: 'Hi Miya', command: cleanCmd(m[1]) });
+  }
+  m = text.match(MID_KO_WAKE_RE);
+  if (m && !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0)))) {
+    return finalize({ lang: 'ko', wakeText: 'Hi Miya', command: cleanCmd(m[1]) });
+  }
+  m = text.match(MID_FR_WAKE_RE);
+  if (m && !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0)))) {
+    const greet = /^salut/i.test(m[0]) ? 'Salut Miya' : 'Bonjour Miya';
+    return finalize({ lang: 'fr', wakeText: greet, command: cleanCmd(m[1]) });
+  }
+  m = text.match(MID_EN_WAKE_RE);
+  if (m && !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0)))) {
+    const greet = /hey/i.test(m[0]) ? 'Hey Miya' : 'Hi Miya';
+    return finalize({ lang: 'en', wakeText: greet, command: cleanCmd(m[1]) });
+  }
+  m = text.match(MID_EN_TRANSLIT_RE);
+  if (m && !phraseEchoed(m[0].slice(0, m[0].length - (m[1]?.length || 0)))) {
+    return finalize({ lang: 'en', wakeText: 'Hi Miya', command: cleanCmd(m[1]) });
+  }
+
+  // 2. Direct stop / interrupt phrases during TTS playback (checked mid-utterance too, guarded against TTS echo)
+  const headZh = text.match(BARGE_STOP_ZH_HEAD_RE);
+  if (headZh && !isLikelyEcho(text, spokenText)) {
+    const cmd = cleanCmd(headZh[1]);
+    const stopWord = text.slice(0, text.length - (headZh[1]?.length || 0)).replace(/[\s,，。.!?！？、:：·\-]+$/g, '').trim() || '停';
+    return {
+      lang: cmd ? detectDialogLang(cmd, 'zh') : 'zh',
+      wakeText: stopWord,
+      command: cmd,
+      bargeIn: true,
+      interruptOnly: !cmd,
+    };
+  }
+  const stopPatterns = [
+    [BARGE_STOP_ZH_RE, 'zh'],
+    [BARGE_STOP_JA_RE, 'ja'],
+    [BARGE_STOP_KO_RE, 'ko'],
+    [BARGE_STOP_FR_RE, 'fr'],
+    [BARGE_STOP_EN_RE, 'en'],
+  ];
+  for (const [rx, stopLang] of stopPatterns) {
+    m = text.match(rx);
+    if (m && !phraseEchoed(m[1])) {
+      const cmdRaw = cleanCmd(m[2]);
+      const cmd = cmdRaw && isLikelyEcho(cmdRaw, spokenText) ? '' : cmdRaw;
+      return {
+        lang: cmd ? detectDialogLang(cmd, stopLang) : stopLang,
+        wakeText: String(m[1]).trim(),
+        command: cmd,
+        bargeIn: true,
+        interruptOnly: !cmd,
+      };
+    }
+  }
+
+  // 3. Direct short name address while speaking (only if the utterance isn't just assistant's own echo)
+  if (isLikelyEcho(text, spokenText)) return null;
+  if (!/(?:我是|我叫|名字是|叫做|叫)\s*小栖/.test(text)) {
+    m = text.match(BARGE_SHORT_ZH_RE);
+    if (m) return finalize({ lang: 'zh', wakeText: '小栖', command: cleanCmd(m[1]) });
+  }
+  if (!/(?:i'?m|am|name\s+is|je\s+suis|です|예요)\s*miya/i.test(text)) {
+    m = text.match(BARGE_SHORT_MIYA_RE);
+    if (m) {
+      const cmd = cleanCmd(m[1]);
+      return finalize({ lang: detectDialogLang(cmd, 'en'), wakeText: 'Miya', command: cmd });
+    }
   }
 
   return null;
@@ -19153,6 +19353,8 @@ function matchWakeWord(rawText) {
 function createWakeWordController({
   browser = typeof window === 'undefined' ? globalThis : window,
   isPaused = () => false,
+  isSpeaking = () => false,
+  getSpokenText = () => '',
   onWake = () => {},
   onState = () => {},
   onError = () => {},
@@ -19181,15 +19383,46 @@ function createWakeWordController({
   let heard = false;
   let inFlight = false;
   let wasPaused = false;
+  let wasSpeaking = false;
+  let echoFloor = 0.004;
   let cooldownUntil = 0;
   let abortCtrl = null;
 
-  function encodeWav16k(srcChunks, totalSamples, inputRate) {
+  const debugInfo = {
+    active: false,
+    speaking: false,
+    paused: false,
+    rms: 0,
+    thresh: 0.0035,
+    clipsSent: 0,
+    bargeClipsSent: 0,
+    lastText: '',
+    lastHit: null,
+  };
+  try { browser.qiguangWakeDebug = debugInfo; } catch {}
+
+  function encodeWav16k(srcChunks, totalSamples, inputRate, boostQuiet = false) {
     const merged = new Float32Array(totalSamples);
     let offset = 0;
     for (const c of srcChunks) {
       merged.set(c, offset);
       offset += c.length;
+    }
+    let gain = 1;
+    if (boostQuiet && totalSamples > 0) {
+      let peak = 0;
+      let sq = 0;
+      for (let i = 0; i < totalSamples; i += 4) {
+        const v = merged[i];
+        const a = Math.abs(v);
+        if (a > peak) peak = a;
+        sq += v * v;
+      }
+      const rms = Math.sqrt(sq / Math.max(1, Math.ceil(totalSamples / 4)));
+      // Compensate for browser WebRTC AEC double-talk attenuation so SenseVoice decodes barge-in speech cleanly.
+      if (rms > 0.0014 && peak > 0.004 && peak < 0.32) {
+        gain = Math.min(5, 0.32 / peak);
+      }
     }
     const step = inputRate / targetRate;
     const size = Math.floor(totalSamples / step);
@@ -19216,7 +19449,7 @@ function createWakeWordController({
       for (let j = Math.floor(start); j < end && j < totalSamples; j++) {
         sum += merged[j] * (Math.min(j + 1, end) - Math.max(j, start));
       }
-      data.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, sum / step)) * 32767), true);
+      data.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, (sum / step) * gain)) * 32767), true);
     }
     return data.buffer;
   }
@@ -19230,25 +19463,42 @@ function createWakeWordController({
     heard = false;
   }
 
-  async function submitClip(clipChunks, clipCount, clipRate) {
+  function retainTail(keepSamples) {
+    while (chunks.length > 1 && count - chunks[0].length >= keepSamples) {
+      count -= chunks.shift().length;
+    }
+    voice = Math.min(voice, count);
+    lastVoice = count;
+    quiet = 0;
+  }
+
+  async function submitClip(clipChunks, clipCount, clipRate, { bargeIn = false } = {}) {
     if (inFlight || !enabled || isPaused()) return;
     inFlight = true;
+    debugInfo.clipsSent++;
+    if (bargeIn) debugInfo.bargeClipsSent++;
     const controller = (abortCtrl = new browser.AbortController());
-    const timer = browser.setTimeout(() => controller.abort(), 5000);
+    const timer = browser.setTimeout(() => controller.abort(), bargeIn ? 3500 : 5000);
+    const spokenSnapshot = bargeIn ? getSpokenText() : '';
     try {
-      const res = await browser.fetch('/voice/transcribe?wake=1', {
+      const res = await browser.fetch(`/voice/transcribe?wake=1${bargeIn ? '&barge=1' : ''}`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'audio/wav' },
-        body: encodeWav16k(clipChunks, clipCount, clipRate),
+        body: encodeWav16k(clipChunks, clipCount, clipRate, bargeIn),
         signal: controller.signal,
       });
       if (!res.ok) return;
       const { text } = await res.json();
+      if (text) debugInfo.lastText = text;
       if (!enabled || isPaused() || !text) return;
-      const hit = matchWakeWord(text);
+      const nowSpeaking = isSpeaking();
+      const spokenContext = `${spokenSnapshot} ${getSpokenText()}`.trim();
+      const hit = matchWakeWord(text, { bargeIn: bargeIn || nowSpeaking, spokenText: spokenContext });
       if (hit) {
-        cooldownUntil = Date.now() + 900;
+        debugInfo.lastHit = hit;
+        cooldownUntil = Date.now() + (hit.bargeIn ? 650 : 900);
+        resetBuffer();
         onWake(hit);
       }
     } catch {
@@ -19261,8 +19511,10 @@ function createWakeWordController({
   }
 
   function onAudio(data) {
+    debugInfo.active = !!(enabled && active);
     if (!enabled || !active) return;
     const paused = isPaused();
+    debugInfo.paused = paused;
     if (paused) {
       wasPaused = true;
       if (count) resetBuffer();
@@ -19270,13 +19522,23 @@ function createWakeWordController({
     }
     if (wasPaused) {
       wasPaused = false;
-      cooldownUntil = Math.max(cooldownUntil, Date.now() + 360);
+      cooldownUntil = Math.max(cooldownUntil, Date.now() + 300);
       if (count) resetBuffer();
       return;
     }
     if (Date.now() < cooldownUntil) {
       if (count) resetBuffer();
       return;
+    }
+
+    const speaking = isSpeaking();
+    debugInfo.speaking = speaking;
+    if (speaking !== wasSpeaking) {
+      wasSpeaking = speaking;
+      if (speaking) {
+        echoFloor = 0.003;
+        if (count && !heard) resetBuffer();
+      }
     }
 
     let sq = 0;
@@ -19287,7 +19549,15 @@ function createWakeWordController({
       sum += v;
     }
     const rms = Math.sqrt(Math.max(0, sq / data.length - (sum / data.length) ** 2));
-    const voiced = rms > 0.0035;
+    // With HTMLAudioElement TTS, browser AEC removes speaker audio; keep threshold sensitive for double-talk.
+    const thresh = speaking ? Math.min(0.015, Math.max(0.0042, echoFloor * 1.55)) : 0.0035;
+    debugInfo.rms = rms;
+    debugInfo.thresh = thresh;
+    const voiced = rms > thresh;
+    if (speaking && !voiced) {
+      echoFloor = Math.min(0.01, Math.max(0.002, echoFloor * 0.94 + rms * 0.06));
+    }
+
     chunks.push(new Float32Array(data));
     count += data.length;
 
@@ -19295,7 +19565,7 @@ function createWakeWordController({
       voice += data.length;
       lastVoice = count;
       quiet = 0;
-      if (!heard && voice > rate * 0.09) heard = true;
+      if (!heard && voice > rate * (speaking ? 0.07 : 0.09)) heard = true;
     } else if (heard) {
       quiet += data.length;
     }
@@ -19306,14 +19576,28 @@ function createWakeWordController({
       return;
     }
 
-    // Flush short wake phrase after 380 ms pause or at 4.5 s cap.
-    if (quiet >= rate * 0.38 || count >= rate * 4.5) {
-      const clipChunks = chunks;
+    const pauseLimit = speaking ? rate * 0.26 : rate * 0.38;
+    const windowLimit = speaking ? rate * 1.45 : rate * 4.5;
+    const hitPause = quiet >= pauseLimit;
+    const hitCap = count >= windowLimit;
+
+    if (hitPause || hitCap) {
+      if (inFlight) {
+        // Never discard fresh user speech while a prior clip is decoding; keep rolling tail for immediate next probe.
+        if (count > rate * 1.6) retainTail(rate * 1.4);
+        return;
+      }
+      const clipChunks = chunks.slice();
       const clipCount = count;
-      const minSamples = rate * 0.3;
-      resetBuffer();
-      if (clipCount >= minSamples && !inFlight) {
-        void submitClip(clipChunks, clipCount, rate);
+      const minSamples = rate * 0.25;
+      if (speaking && hitCap && !hitPause) {
+        // Sliding overlap window while TTS is playing so wake words straddling 1.45s are never split.
+        retainTail(rate * 0.55);
+      } else {
+        resetBuffer();
+      }
+      if (clipCount >= minSamples) {
+        void submitClip(clipChunks, clipCount, rate, { bargeIn: speaking });
       }
     }
   }
@@ -19413,10 +19697,17 @@ function createWakeWordController({
     onState('off');
   }
 
+  function abortPending() {
+    abortCtrl?.abort();
+    abortCtrl = null;
+    resetBuffer();
+  }
+
   return {
     enable,
     disable,
     resumeContext,
+    abortPending,
     get supported() { return supported; },
     get active() { return active; },
     get enabled() { return enabled; },
@@ -19828,16 +20119,72 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
   let gen = 0;
   let buffer = '';
   let streamContext = '';
+  let recentSpoken = '';
+  let spokenAt = 0;
   let active = false;
   let pendingQueue = [];
-  let draining = false;
+  let drainingGen = 0;
   let nextStart = 0;
   let activeSources = new Set();
+  let currentAudio = null;
+  let currentAudioUrl = '';
+  let currentEnvelope = null;
+  let cancelCurrentAudio = null;
   let idleCallbacks = [];
   let gainNode = null;
   let analyser = null;
   let meterData = null;
   let meterRaf = 0;
+
+  function buildWavEnvelope(buf) {
+    try {
+      if (!buf || buf.byteLength <= 44) return null;
+      const dv = new DataView(buf);
+      const sr = dv.getUint32(24, true) || 22050;
+      const hop = Math.max(1, Math.round(sr / 25));
+      const totalSamples = Math.floor((buf.byteLength - 44) / 2);
+      const frames = Math.ceil(totalSamples / hop);
+      const env = new Float32Array(frames);
+      for (let f = 0; f < frames; f++) {
+        const start = f * hop;
+        const end = Math.min(totalSamples, start + hop);
+        let sum = 0;
+        const step = Math.max(1, Math.floor((end - start) / 48));
+        let n = 0;
+        for (let i = start; i < end; i += step) {
+          const s = dv.getInt16(44 + i * 2, true) / 32768;
+          sum += s * s;
+          n++;
+        }
+        env[f] = Math.min(1, Math.sqrt(sum / Math.max(1, n)) * 3.8);
+      }
+      return { env, fps: 25 };
+    } catch {
+      return null;
+    }
+  }
+
+  function releaseAudioEl() {
+    const cancel = cancelCurrentAudio;
+    cancelCurrentAudio = null;
+    if (currentAudio) {
+      try {
+        currentAudio.onended = null;
+        currentAudio.onerror = null;
+        currentAudio.volume = 0;
+        currentAudio.pause();
+        currentAudio.removeAttribute('src');
+        currentAudio.load();
+      } catch {}
+      currentAudio = null;
+    }
+    if (currentAudioUrl) {
+      try { URL.revokeObjectURL(currentAudioUrl); } catch {}
+      currentAudioUrl = '';
+    }
+    currentEnvelope = null;
+    if (cancel) cancel();
+  }
 
   const setOrbState = (on) => {
     const btn = typeof document !== 'undefined' ? document.querySelector('#voiceToggle') : null;
@@ -19849,7 +20196,17 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
 
   function updateMeter() {
     meterRaf = 0;
-    if (!active || !analyser || !meterData) {
+    if (!active) {
+      window.qiguangVoiceLevel = 0;
+      return;
+    }
+    if (currentAudio && currentEnvelope) {
+      const idx = Math.floor((currentAudio.currentTime || 0) * currentEnvelope.fps);
+      window.qiguangVoiceLevel = currentEnvelope.env[Math.max(0, Math.min(currentEnvelope.env.length - 1, idx))] || 0;
+      meterRaf = requestAnimationFrame(updateMeter);
+      return;
+    }
+    if (!analyser || !meterData) {
       window.qiguangVoiceLevel = 0;
       return;
     }
@@ -19902,7 +20259,7 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
 
   function checkIdle(myGen) {
     if (myGen !== gen) return;
-    if (!pendingQueue.length && !activeSources.size && !draining) {
+    if (!pendingQueue.length && !activeSources.size && !currentAudio && drainingGen !== myGen) {
       setActive(false);
       if (idleCallbacks.length) {
         const cbs = idleCallbacks.splice(0);
@@ -19916,6 +20273,8 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
   function enqueueSegment(clean, lang, opts = {}) {
     const prefs = getPrefs();
     const myGen = gen;
+    recentSpoken = (recentSpoken + ' ' + clean).slice(-260);
+    spokenAt = Date.now();
     const controller = new AbortController();
     const payload = {
       text: clean,
@@ -19936,7 +20295,7 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
       .catch(() => null);
 
     pendingQueue.push({ myGen, controller, audioPromise });
-    if (!draining) void drain(myGen);
+    if (drainingGen !== myGen) void drain(myGen);
   }
 
   function enqueueClause(text, opts = {}) {
@@ -19949,21 +20308,66 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
       enqueueSegment(clean, opts.lang, opts);
       return;
     }
-    const fixedVoice = ['zh', 'en', 'ja', 'ko', 'fr'].includes(prefs.ttsVoice) ? prefs.ttsVoice : '';
-    const segments = splitTtsSegments(clean, fixedVoice || opts.lang || 'zh', streamContext);
+    // prefs.ttsVoice is only the Settings audition/preview selector ("试听语种");
+    // actual dialogue TTS must always follow the reply/dialogue language.
+    const baseLang = ['zh', 'en', 'ja', 'ko', 'fr'].includes(opts.lang) ? opts.lang : 'zh';
+    const segments = splitTtsSegments(clean, baseLang, streamContext);
     for (const seg of segments) {
       enqueueSegment(seg.text, seg.lang, opts);
     }
   }
 
+  function playViaHtmlAudio(wav, myGen) {
+    if (typeof Audio === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      if (myGen !== gen) return resolve(true);
+      const prefs = getPrefs();
+      const vol = Number.isFinite(prefs.ttsVolume) ? Math.min(1, Math.max(0, prefs.ttsVolume)) : 0.85;
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      const el = new Audio();
+      el.preload = 'auto';
+      el.playsInline = true;
+      el.volume = prefs.tts === false ? 0 : vol;
+      el.src = url;
+      currentAudio = el;
+      currentAudioUrl = url;
+      currentEnvelope = buildWavEnvelope(wav);
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (cancelCurrentAudio === cancel) cancelCurrentAudio = null;
+        if (currentAudio === el) releaseAudioEl();
+        else {
+          try { URL.revokeObjectURL(url); } catch {}
+        }
+        resolve(ok);
+      };
+      const cancel = () => done(true);
+      cancelCurrentAudio = cancel;
+      el.onended = () => done(true);
+      el.onerror = () => done(false);
+      setActive(true);
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.catch(() => done(false));
+      }
+    });
+  }
+
   async function drain(myGen) {
-    draining = true;
+    drainingGen = myGen;
     try {
       while (pendingQueue.length && myGen === gen) {
         const item = pendingQueue.shift();
         if (item.myGen !== gen) continue;
         const wav = await item.audioPromise;
         if (!wav || myGen !== gen) continue;
+        // Prefer HTMLAudioElement so browser/OS WebRTC AEC cancels TTS output from the mic (full-duplex barge-in).
+        const playedHtml = await playViaHtmlAudio(wav, myGen);
+        if (playedHtml || myGen !== gen) continue;
         if (!ensureAudio()) continue;
         let decoded;
         try {
@@ -19992,19 +20396,22 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
         }
       }
     } finally {
-      draining = false;
+      if (drainingGen === myGen) drainingGen = 0;
       checkIdle(myGen);
     }
   }
 
   function stop() {
     gen++;
+    drainingGen = 0;
     buffer = '';
     streamContext = '';
+    if (recentSpoken) spokenAt = Date.now();
     idleCallbacks = [];
     for (const item of pendingQueue) item.controller.abort();
     pendingQueue = [];
     nextStart = 0;
+    releaseAudioEl();
     const sources = [...activeSources];
     activeSources.clear();
     if (sources.length && gainNode && typeof ac !== 'undefined' && ac && ac.state === 'running') {
@@ -20063,15 +20470,18 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
   }
 
   function syncVolume() {
-    if (!gainNode || typeof ac === 'undefined' || !ac || !active) return;
     const prefs = getPrefs();
     const vol = Number.isFinite(prefs.ttsVolume) ? Math.min(1, Math.max(0, prefs.ttsVolume)) : 0.85;
+    if (currentAudio) {
+      currentAudio.volume = prefs.tts ? vol : 0;
+    }
+    if (!gainNode || typeof ac === 'undefined' || !ac || !active) return;
     gainNode.gain.setTargetAtTime(prefs.tts ? vol : 0, ac.currentTime, 0.02);
   }
 
   function whenIdle(fn) {
     if (typeof fn !== 'function') return;
-    if (!active && !pendingQueue.length && !activeSources.size && !draining) {
+    if (!active && !pendingQueue.length && !activeSources.size && !currentAudio && !drainingGen) {
       setTimeout(fn, 0);
       return;
     }
@@ -20087,7 +20497,10 @@ function createTtsPlayer(getPrefs = () => ({ tts: true, ttsVoice: 'auto', ttsSpe
     whenIdle,
     syncVolume,
     get speaking() {
-      return active || pendingQueue.length > 0;
+      return active || !!currentAudio || pendingQueue.length > 0;
+    },
+    get recentText() {
+      return recentSpoken && Date.now() - spokenAt < 4500 ? recentSpoken : '';
     },
   };
 }
@@ -20814,6 +21227,7 @@ function createAssistant() {
   let wakeState = 'off';
   let followUpListen = false;
   let dialogLang = 'zh';
+  let interruptHandler = null;
   const speechLabels = {
     zh: { idle: '', starting: '正在准备语音…', listening: '正在听…', processing: '正在识别…' },
     en: { idle: '', starting: 'Starting voice…', listening: 'Listening…', processing: 'Recognizing…' },
@@ -20825,7 +21239,7 @@ function createAssistant() {
     zh: {
       typeIn: '改用打字',
       orbActive: '再点结束 · Esc 取消',
-      orbWake: '语音唤醒待命中（说“你好 小栖” / “嗨 小栖” / “Hi Miya”）· 点击直接说话',
+      orbWake: '全双工唤醒待命中（说“你好 小栖 / Hi Miya”，播报时也可随时打断）· 点击直接说话',
       orbIdle: '点击说话',
       ariaActive: '结束语音输入',
       ariaIdle: '小栖 / Miya，点击说话',
@@ -20944,8 +21358,9 @@ function createAssistant() {
       const active = state !== 'idle';
       if (!active) {
         followUpListen = false;
-        if (typeof residentUI !== 'undefined' && residentUI.prefs.wakeWord && wake && !wake.active) {
-          void wake.enable();
+        if (typeof residentUI !== 'undefined' && residentUI.prefs.wakeWord && wake) {
+          if (!wake.active) void wake.enable();
+          else wake.resumeContext();
         }
       }
       voice.dataset.state = state;
@@ -20981,27 +21396,75 @@ function createAssistant() {
   });
   const wake = typeof createWakeWordController === 'function' ? createWakeWordController({
     isPaused() {
-      return document.hidden || !!review || !!tour || !!$('dialog[open]') || speech.state !== 'idle' || (typeof tts !== 'undefined' && tts.speaking);
+      const speaking = typeof tts !== 'undefined' && tts.speaking;
+      const duplex = typeof residentUI === 'undefined' || residentUI.prefs.fullDuplex !== false;
+      return document.hidden || !!review || !!tour || !!$('dialog[open]') || speech.state !== 'idle' || (speaking && !duplex);
+    },
+    isSpeaking() {
+      return typeof tts !== 'undefined' && tts.speaking;
+    },
+    getSpokenText() {
+      return typeof tts !== 'undefined' ? tts.recentText : '';
     },
     onState(next) {
       wakeState = next;
-      if (next === 'armed') voice.dataset.wake = 'armed';
-      else delete voice.dataset.wake;
+      if (next === 'armed') {
+        voice.dataset.wake = 'armed';
+        if (typeof residentUI === 'undefined' || residentUI.prefs.fullDuplex !== false) {
+          voice.dataset.duplex = 'true';
+        }
+      } else {
+        delete voice.dataset.wake;
+        delete voice.dataset.duplex;
+      }
       updateOrbTitle();
     },
-    onWake({ lang, wakeText, command }) {
+    onWake({ lang, wakeText, command, bargeIn = false, interruptOnly = false }) {
       if (document.hidden || review || tour || $('dialog[open]')) return;
       show();
       unlock();
+      // Immediately silence TTS and cancel any in-flight LLM stream (full-duplex barge-in).
+      interruptHandler?.();
       if (typeof tts !== 'undefined') tts.stop();
       if (typeof residentUI !== 'undefined') residentUI.sound('wake');
       const nextLang = command && typeof detectDialogLang === 'function' ? detectDialogLang(command, lang) : lang;
       setDialogLang(nextLang);
+      if (interruptOnly) {
+        post(escapeHTML(wakeText), 'bubble');
+        const pausedMsg = {
+          zh: '好的，已暂停播报。',
+          ja: 'はい、読み上げを止めました。',
+          ko: '네, 음성을 멈췄어요.',
+          fr: 'D’accord, j’arrête de parler.',
+          en: 'Okay, paused.',
+        }[nextLang] || 'Okay, paused.';
+        post(`<div class="reply">${escapeHTML(pausedMsg)}</div>`);
+        return;
+      }
       if (command) {
         say(command, false, { fromVoice: true, lang: nextLang });
         return;
       }
       post(escapeHTML(wakeText), 'bubble');
+      const beginListen = () => {
+        if (!document.hidden && !review && !tour && !$('dialog[open]') && speech.state === 'idle') {
+          followUpListen = true;
+          speech.start();
+        }
+      };
+      if (bargeIn) {
+        // On full-duplex barge-in with a bare wake word, open the mic immediately without waiting for greeting TTS.
+        const listenPrompt = {
+          zh: '我在听，请说。',
+          ja: 'はい、どうぞ。',
+          ko: '네, 말씀하세요.',
+          fr: 'Je vous écoute.',
+          en: "I'm listening.",
+        }[lang] || "I'm listening.";
+        post(`<div class="reply">${escapeHTML(listenPrompt)}</div>`);
+        beginListen();
+        return;
+      }
       const greet = {
         zh: '我在，请说。',
         ja: 'はい、Miyaです。どうぞ。',
@@ -21010,13 +21473,7 @@ function createAssistant() {
         en: "I'm here. How can I help?",
       }[lang] || "I'm here. How can I help?";
       post(`<div class="reply">${escapeHTML(greet)}</div>`);
-      const beginListen = () => {
-        if (!document.hidden && !review && !tour && !$('dialog[open]') && speech.state === 'idle') {
-          followUpListen = true;
-          speech.start();
-        }
-      };
-      if (typeof tts !== 'undefined') tts.speak(greet, { lang, onDone: beginListen });
+      if (typeof tts !== 'undefined') tts.speak(greet, { lang, forceLang: true, onDone: beginListen });
       else beginListen();
     },
     onError(message) {
@@ -21028,6 +21485,8 @@ function createAssistant() {
   voice.onclick = () => {
     if (review || tour) return;
     show();
+    wake?.abortPending?.();
+    interruptHandler?.();
     if (typeof tts !== 'undefined') tts.stop();
     if (speech.state === 'idle') unlock();
     speech.toggle();
@@ -21089,9 +21548,13 @@ function createAssistant() {
     },
     listen({ followUp = false } = {}) {
       if (document.hidden || review || tour || openPanel || $('dialog[open]') || speech.state !== 'idle') return false;
+      wake?.abortPending?.();
       followUpListen = !!followUp;
       speech.start();
       return true;
+    },
+    set onInterrupt(fn) {
+      interruptHandler = typeof fn === 'function' ? fn : null;
     },
     async setWakeWord(on) {
       if (!wake) return false;
@@ -21630,6 +22093,12 @@ function render() {
 }
 let saySeq = 0;
 let activeController = null;
+function interruptReply() {
+  saySeq++;
+  activeController?.abort();
+  activeController = null;
+  tts.stop();
+}
 const chatHistory = [];
 function recordTurn(userText, replyText, actions = []) {
   if (userText) chatHistory.push({ role: 'user', content: String(userText).slice(0, 200) });
@@ -21644,8 +22113,11 @@ function recordTurn(userText, replyText, actions = []) {
 }
 function scheduleFollowUpListen(seq) {
   const start = () => {
-    if (seq !== saySeq || document.hidden || review || tour || $('dialog[open]')) return;
-    assistant.listen({ followUp: true });
+    setTimeout(() => {
+      if (seq !== saySeq || document.hidden || review || tour || $('dialog[open]')) return;
+      if (tts.speaking) return;
+      assistant.listen({ followUp: true });
+    }, 260);
   };
   if (tts && typeof tts.whenIdle === 'function') tts.whenIdle(start);
   else start();
@@ -21736,12 +22208,13 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
         if (fromVoice) {
           tts.speak(greet, {
             lang: wakeHit.lang,
+            forceLang: true,
             onDone: () => {
               if (seq === saySeq) assistant.listen({ followUp: true });
             },
           });
         } else {
-          tts.speak(greet, { lang: wakeHit.lang });
+          tts.speak(greet, { lang: wakeHit.lang, forceLang: true });
         }
         return;
       }
@@ -21883,8 +22356,10 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       recordTurn(t, replyText, []);
       if (!spokeReply) tts.speak(replyText, { lang: activeLang });
       else tts.flush({ lang: activeLang });
-      // Continue listening seamlessly when assistant asks a follow-up question in voice dialogue.
-      if (fromVoice && (lab.s.ask || /[？?]\s*$/.test(replyText))) scheduleFollowUpListen(seq);
+      // Continue listening seamlessly in full-duplex voice dialogue or when assistant asks a follow-up question.
+      if (fromVoice && (residentUI.prefs.fullDuplex !== false || lab.s.ask || /[？?]\s*$/.test(replyText))) {
+        scheduleFollowUpListen(seq);
+      }
       return;
     }
     if (!streamedText) {
@@ -21978,13 +22453,13 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
     if (!spokeReply && (lastEvent?.displayMsg || lastEvent?.msg)) {
       tts.speak(lastEvent.displayMsg || lastEvent.msg, { lang: activeLang });
     }
-    // Keep continuous voice dialogue open whenever waiting for clarification (ask).
-    if (fromVoice && (lab.s.ask || lastEvent?.code === 'ask')) {
+    // Keep continuous voice dialogue open in full-duplex mode or when waiting for clarification (ask).
+    if (fromVoice && (residentUI.prefs.fullDuplex !== false || lab.s.ask || lastEvent?.code === 'ask')) {
       scheduleFollowUpListen(seq);
     }
   } catch (error) {
     if (error?.name === 'AbortError') {
-      pending?.remove();
+      if (!streamedText) pending?.remove();
       return;
     }
     const msg = localizeModelError(error?.message, activeLang);
@@ -22497,6 +22972,7 @@ $('#shareNative')?.addEventListener('click', async () => {
 });
 
 const assistant = createAssistant();
+assistant.onInterrupt = interruptReply;
 syncWakeWord(false);
 syncFestival();
 render();

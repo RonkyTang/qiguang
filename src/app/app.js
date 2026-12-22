@@ -515,6 +515,12 @@ function render() {
 }
 let saySeq = 0;
 let activeController = null;
+function interruptReply() {
+  saySeq++;
+  activeController?.abort();
+  activeController = null;
+  tts.stop();
+}
 const chatHistory = [];
 function recordTurn(userText, replyText, actions = []) {
   if (userText) chatHistory.push({ role: 'user', content: String(userText).slice(0, 200) });
@@ -529,8 +535,11 @@ function recordTurn(userText, replyText, actions = []) {
 }
 function scheduleFollowUpListen(seq) {
   const start = () => {
-    if (seq !== saySeq || document.hidden || review || tour || $('dialog[open]')) return;
-    assistant.listen({ followUp: true });
+    setTimeout(() => {
+      if (seq !== saySeq || document.hidden || review || tour || $('dialog[open]')) return;
+      if (tts.speaking) return;
+      assistant.listen({ followUp: true });
+    }, 260);
   };
   if (tts && typeof tts.whenIdle === 'function') tts.whenIdle(start);
   else start();
@@ -621,12 +630,13 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
         if (fromVoice) {
           tts.speak(greet, {
             lang: wakeHit.lang,
+            forceLang: true,
             onDone: () => {
               if (seq === saySeq) assistant.listen({ followUp: true });
             },
           });
         } else {
-          tts.speak(greet, { lang: wakeHit.lang });
+          tts.speak(greet, { lang: wakeHit.lang, forceLang: true });
         }
         return;
       }
@@ -768,8 +778,10 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       recordTurn(t, replyText, []);
       if (!spokeReply) tts.speak(replyText, { lang: activeLang });
       else tts.flush({ lang: activeLang });
-      // Continue listening seamlessly when assistant asks a follow-up question in voice dialogue.
-      if (fromVoice && (lab.s.ask || /[？?]\s*$/.test(replyText))) scheduleFollowUpListen(seq);
+      // Continue listening seamlessly in full-duplex voice dialogue or when assistant asks a follow-up question.
+      if (fromVoice && (residentUI.prefs.fullDuplex !== false || lab.s.ask || /[？?]\s*$/.test(replyText))) {
+        scheduleFollowUpListen(seq);
+      }
       return;
     }
     if (!streamedText) {
@@ -863,13 +875,13 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
     if (!spokeReply && (lastEvent?.displayMsg || lastEvent?.msg)) {
       tts.speak(lastEvent.displayMsg || lastEvent.msg, { lang: activeLang });
     }
-    // Keep continuous voice dialogue open whenever waiting for clarification (ask).
-    if (fromVoice && (lab.s.ask || lastEvent?.code === 'ask')) {
+    // Keep continuous voice dialogue open in full-duplex mode or when waiting for clarification (ask).
+    if (fromVoice && (residentUI.prefs.fullDuplex !== false || lab.s.ask || lastEvent?.code === 'ask')) {
       scheduleFollowUpListen(seq);
     }
   } catch (error) {
     if (error?.name === 'AbortError') {
-      pending?.remove();
+      if (!streamedText) pending?.remove();
       return;
     }
     const msg = localizeModelError(error?.message, activeLang);
@@ -1382,6 +1394,7 @@ $('#shareNative')?.addEventListener('click', async () => {
 });
 
 const assistant = createAssistant();
+assistant.onInterrupt = interruptReply;
 syncWakeWord(false);
 syncFestival();
 render();
