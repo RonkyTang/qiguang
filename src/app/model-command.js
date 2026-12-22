@@ -124,11 +124,43 @@ function createModelCommand() {
   }
 
   const devices = [
-    '客餐厅灯带', '主卧灯带', '次卧顶灯', '厨房筒灯', '卫生间筒灯',
-    '阳台顶灯', '客厅吊灯', '主卧顶灯', '玄关筒灯', '镜前灯',
-    '客厅空调', '客厅音响', '客厅窗帘', '主卧窗帘', '次卧窗帘',
+    '客餐厅灯带', '主卧灯带', '次卧主灯', '厨房筒灯', '卫生间射灯',
+    '阳台顶灯', '客厅主灯', '主卧主灯', '玄关射灯', '镜底灯带',
+    '客厅空调', '客厅音响', '主卧射灯', '次卧门灯', '次卧灯带',
+    '入户柜灯带', '餐厅射灯', '廊厅射灯', '电视光追灯带', '次卧空调',
+    '客厅窗帘', '主卧窗帘', '次卧窗帘',
   ];
-  const deviceAlias = { 客厅灯带: '客餐厅灯带' };
+  const fanLights = new Set(['客厅主灯', '次卧主灯']);
+  const acDevices = new Set(['客厅空调', '次卧空调']);
+  const deviceAlias = {
+    客厅灯带: '客餐厅灯带',
+    餐厅灯带: '客餐厅灯带',
+    客厅吊灯: '客厅主灯',
+    客厅风扇灯: '客厅主灯',
+    客厅风扇: '客厅主灯',
+    主卧顶灯: '主卧主灯',
+    次卧顶灯: '次卧主灯',
+    次卧风扇灯: '次卧主灯',
+    次卧风扇: '次卧主灯',
+    卫生间筒灯: '卫生间射灯',
+    玄关筒灯: '玄关射灯',
+    入户门灯: '玄关射灯',
+    镜前灯: '镜底灯带',
+    镜灯: '镜底灯带',
+    卫生间灯带: '镜底灯带',
+    餐厅灯: '餐厅射灯',
+    廊厅灯: '廊厅射灯',
+    过道灯: '廊厅射灯',
+    过道射灯: '廊厅射灯',
+    电视灯带: '电视光追灯带',
+    光追灯带: '电视光追灯带',
+    电视氛围灯: '电视光追灯带',
+    玄关柜灯带: '入户柜灯带',
+    鞋柜灯带: '入户柜灯带',
+    次卧中央空调: '次卧空调',
+    HomePod: '客厅音响',
+    'HomePod Mini': '客厅音响',
+  };
   const langDirective = {
     zh: '中文（简体中文），自称「小栖」',
     en: 'English ONLY (100% English, zero Chinese characters), refer to yourself as "Miya"',
@@ -178,7 +210,10 @@ function createModelCommand() {
     return '';
   }
   const actionSchema = `你是智能家居助手：中文名「小栖」，英文及其他非中文语境下名字为「Miya」。你了解这个家的一切实时情况，支持用任意语言（中文、英语、日语、韩语、法语等，严格跟随用户输入语种）自由问答家庭内的所有信息，并可以控制设备、房间人物、宠物以及实时预览全屋 3D 节日氛围与装饰。你的上下文包含：所有房间人物（context.residents：姓名、性别、出生日期 birthDate、生日 birthday、今天是否生日 isBirthdayToday、当前年龄 age、年龄段、身高 heightCm、体型 build、发型 hairStyle、发色 hairColor、肤色 skin、穿搭 outfit、是否戴眼镜 glasses、所属卧室 bedroom、当前所在房间 room、当前动作 status、是否在睡觉 sleeping）、所有宠物（context.pets：姓名、物种猫/狗、毛色、体型、所在房间、是否在沙发/床/电视柜上 perch、是否在睡觉 sleeping、当前状态）、各房间成员分布（context.rooms）、全屋灯光/窗帘/空调/音响状态（context.devices、context.curtains）、实时天气（context.weather）、所在国家节日与节气及当前是否处于氛围预览（context.festival）与当前日期时间（context.time）。任何情况都必须只返回一个 JSON 对象，不要 Markdown 代码块或多余文字，且必须把 "reply" 放在第一个字段，格式：{"reply":"简短自然的口语回复","actions":[...]}。支持的 7 种 action：
-1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level","amount":数字}（设备仅限：${devices.join('、')}；灯光 0-100，空调 16-30，音响/窗帘仅 on/off；不同类型设备拆分独立动作项）。
+1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level|cct|fan","amount":数字}（设备仅限：${devices.join('、')}；
+   - 灯光亮度 0-100；
+   - 客厅主灯与次卧主灯均为同尺寸风扇吸顶主灯，额外支持冷暖色温 op="cct"（amount 为 2700-6500 开尔文，如暖光 3000、自然光 4500、冷白光 6000）以及风扇 3 档位 op="fan"（amount 为 0=关闭、1=低档、2=中档、3=高档）；
+   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（仅 on/off）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
 2. 查询设备：{"kind":"query","targets":["设备全名"]}。
 3. 追问设备目标：{"kind":"ask","device":"light|curtain","op":"on|off|up|down|level","amount":数字}；取消追问（仅当 pendingQuestion 非空时）：{"kind":"cancel"}。
 4. 控制人物：{"kind":"resident","target":"人物名(可选，省略默认主执行人物，全部填all)","op":"stand|sleep|sofa|tv|computer|eat|drink|clean|laundry|groom|play|goto|focus","room":"主卧|次卧|客厅|餐区|阳台|厨房|卫生间|玄关(仅goto或指定卧室sleep时填)"}。
@@ -332,7 +367,7 @@ function createModelCommand() {
         throw new Error('模型返回了未知设备，未执行任何操作。');
       }
       if (action.kind === 'query') continue;
-      if (!['on', 'off', 'up', 'down', 'level'].includes(action.op)) {
+      if (!['on', 'off', 'up', 'down', 'level', 'cct', 'fan'].includes(action.op)) {
         throw new Error('模型返回了未知操作，未执行任何操作。');
       }
       const hasCurtain = action.targets.some((d) => d.endsWith('窗帘'));
@@ -346,10 +381,33 @@ function createModelCommand() {
       if (action.targets.includes('客厅音响') && !['on', 'off'].includes(action.op)) {
         throw new Error('音响仅支持播放或暂停，未执行任何操作。');
       }
+      if (action.op === 'cct') {
+        if (!action.targets.every((d) => fanLights.has(d))) {
+          throw new Error('仅客厅主灯与次卧主灯支持冷暖色温调节，未执行任何操作。');
+        }
+        if (typeof action.amount === 'string') {
+          const map = { warm: 3000, 暖光: 3000, 暖白: 3200, neutral: 4500, 自然光: 4500, 中性光: 4500, cool: 6000, 冷光: 6000, 冷白: 6000 };
+          action.amount = map[action.amount.trim().toLowerCase()] ?? Number(action.amount);
+        }
+        if (!Number.isFinite(action.amount) || action.amount < 2700 || action.amount > 6500) {
+          throw new Error('色温必须为 2700 到 6500K，未执行任何操作。');
+        }
+        action.amount = Math.round(action.amount);
+        continue;
+      }
+      if (action.op === 'fan') {
+        if (!action.targets.every((d) => fanLights.has(d))) {
+          throw new Error('仅客厅主灯与次卧主灯支持风扇档位调节，未执行任何操作。');
+        }
+        if (!Number.isInteger(action.amount) || action.amount < 0 || action.amount > 3) {
+          throw new Error('风扇档位必须为 0 到 3 档，未执行任何操作。');
+        }
+        continue;
+      }
       if (action.op === 'level' && (!Number.isFinite(action.amount) || action.amount < 0 || action.amount > 100)) {
         throw new Error('模型返回了无效数值，未执行任何操作。');
       }
-      if (action.targets.includes('客厅空调') && action.op === 'level' && (action.amount < 16 || action.amount > 30)) {
+      if (action.targets.some((d) => acDevices.has(d)) && action.op === 'level' && (action.amount < 16 || action.amount > 30)) {
         throw new Error('空调温度必须为 16 到 30°C，未执行任何操作。');
       }
     }

@@ -111,7 +111,23 @@ const { createConfigDb } = require('../server/config-db.cjs');
 
   // 4. Action JSON parsing, markdown fence stripping, device name alignment, and strict validation
   const valid = api.parseResponse('```json\n{"actions":[{"kind":"set","targets":["客厅吊灯"],"op":"on"}],"reply":"好的"}\n```');
-  assert.equal(valid.actions[0].targets[0], '客厅吊灯');
+  assert.equal(valid.actions[0].targets[0], '客厅主灯');
+
+  const fanAction = api.parseResponse('{"reply":"好的，次卧主灯风扇开到2档。","actions":[{"kind":"set","targets":["次卧主灯"],"op":"fan","amount":2}]}');
+  assert.deepEqual(fanAction.actions[0], { kind: 'set', targets: ['次卧主灯'], op: 'fan', amount: 2 });
+
+  const cctAction = api.parseResponse('{"reply":"客厅主灯已调暖。","actions":[{"kind":"set","targets":["客厅主灯"],"op":"cct","amount":"warm"}]}');
+  assert.deepEqual(cctAction.actions[0], { kind: 'set', targets: ['客厅主灯'], op: 'cct', amount: 3000 });
+
+  const guestAcAction = api.parseResponse('{"reply":"次卧空调设为25度。","actions":[{"kind":"set","targets":["次卧空调"],"op":"level","amount":25}]}');
+  assert.equal(guestAcAction.actions[0].targets[0], '次卧空调');
+
+  const tvAmbilight = api.parseResponse('{"reply":"已开启电视光追灯带。","actions":[{"kind":"set","targets":["电视光追灯带"],"op":"on"}]}');
+  assert.equal(tvAmbilight.actions[0].targets[0], '电视光追灯带');
+
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["次卧主灯"],"op":"fan","amount":4}],"reply":""}'), /0 到 3/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["厨房筒灯"],"op":"cct","amount":3500}],"reply":""}'), /色温/);
+  assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["次卧空调"],"op":"level","amount":35}],"reply":""}'), /16 到 30/);
 
   const coveExact = api.parseResponse('{"actions":[{"kind":"set","targets":["客餐厅灯带"],"op":"level","amount":40}],"reply":"好的"}');
   assert.equal(coveExact.actions[0].targets[0], '客餐厅灯带');
@@ -173,10 +189,10 @@ const { createConfigDb } = require('../server/config-db.cjs');
   assert.deepEqual(noActions, { reply: '我的英文名字叫 Miya。', actions: [] });
 
   const noReply = api.parseResponse('{"actions":[{"kind":"set","targets":["客厅吊灯"],"op":"on"}]}');
-  assert.deepEqual(noReply, { reply: '', actions: [{ kind: 'set', targets: ['客厅吊灯'], op: 'on' }] });
+  assert.deepEqual(noReply, { reply: '', actions: [{ kind: 'set', targets: ['客厅主灯'], op: 'on' }] });
 
-  const singleActionObj = api.parseResponse('{"reply":"好的","actions":{"kind":"set","targets":["客厅吊灯"],"op":"on"}}');
-  assert.deepEqual(singleActionObj, { reply: '好的', actions: [{ kind: 'set', targets: ['客厅吊灯'], op: 'on' }] });
+  const singleActionObj = api.parseResponse('{"reply":"好的","actions":{"kind":"set","targets":["客厅主灯"],"op":"on"}}');
+  assert.deepEqual(singleActionObj, { reply: '好的', actions: [{ kind: 'set', targets: ['客厅主灯'], op: 'on' }] });
 
   const embeddedJson = api.parseResponse('好的：\n{"reply":"灿灿现在在客厅打盹。","actions":[]}');
   assert.deepEqual(embeddedJson, { reply: '灿灿现在在客厅打盹。', actions: [] });

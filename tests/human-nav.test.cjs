@@ -158,9 +158,9 @@ function routes(nav, faces) {
 function interactions(nav, faces, model) {
   const { stations: S, floor, room } = nav;
   const expected = {
-    客厅: 'home play sofa tv clean light0 light6', 过道: 'exit knock',
-    卫生间: 'groom light4 light9', 次卧: 'light2 curtain2', 主卧: 'sleep light1 light7 curtain1',
-    厨房: 'drink light3', 玄关: 'light8', 餐区: 'eat', 阳台: 'light5 computer curtain0 laundry',
+    客厅: 'home play sofa tv clean light0 light6 light16 light18', 过道: 'exit knock light17',
+    卫生间: 'groom light4 light9', 次卧: 'light2 light13 light14 curtain2', 主卧: 'sleep light1 light7 light12 curtain1',
+    厨房: 'drink light3', 玄关: 'light8 light15', 餐区: 'eat', 阳台: 'light5 computer curtain0 laundry',
   };
   for (const [name, keys] of Object.entries(expected)) for (const key of keys.split(' ')) {
     assert.equal(S[key]?.room, name, key);
@@ -210,7 +210,7 @@ function interactions(nav, faces, model) {
     }
     visible([p.x, p.y, 1.46], p.target, .006, `switch ${ids}`);
   }
-  assert.equal(plates.size, 7);
+  assert.equal(plates.size, 8);
   const k = S.knock;
   assert(k.x > 3.724 && k.x < 4.3 && k.y > 5.25 && k.y < 6.08);
   assert(supported(k.target, .001));

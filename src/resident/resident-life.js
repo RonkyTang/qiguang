@@ -569,17 +569,17 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     }
     s.room = nav.room(s.x, s.y);
     const circuits = {
-      主卧: [1, 7],
-      次卧: [2],
+      主卧: [1, 7, 12],
+      次卧: [2, 13, 14],
       阳台: [5],
-      过道: [8, 0],
+      过道: [17, 0],
       厨房: [3],
       卫生间: [4, 9],
-      玄关: [8],
-      餐区: [0],
-    }[s.room] || [0, 6];
+      玄关: [8, 15],
+      餐区: [0, 16],
+    }[s.room] || [0, 6, 18];
     const sun = day * (1 - 0.76 * fold[s.room === '主卧' ? 1 : s.room === '次卧' ? 2 : 0]);
-    const power = 0.205 + 0.58 * sun + (0.49 * Math.max(...circuits.map((i) => lamps[i]))) / 100;
+    const power = 0.205 + 0.58 * sun + (0.49 * Math.max(...circuits.map((i) => lamps[i] || 0))) / 100;
     s.light += (min(1, power) - s.light) * (1 - Math.exp(-dt * 10));
     energy = sat(energy + dt * (sleep(s.action) ? 0.008 : -0.0016));
     hunger = sat(hunger + dt * (s.action === 'eat' ? -0.012 : 0.0017));

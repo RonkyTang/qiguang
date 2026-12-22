@@ -420,43 +420,55 @@ main {
   box-shadow: 0 0 0 4px #ffffff44;
 }
 #notes,
-#air {
+#notes2,
+#air,
+#airGuest {
   position: absolute;
   pointer-events: none;
   display: none;
 }
-#notes {
+#notes,
+#notes2 {
   left: 19%;
   top: 35%;
   color: white;
 }
-#notes svg {
+#notes svg,
+#notes2 svg {
   position: absolute;
   animation: note 1.6s infinite both ease-out;
   filter: drop-shadow(0 1px 2px #4d227a);
 }
-#notes svg + svg {
+#notes2 svg {
+  animation-delay: -0.45s;
+}
+#notes svg + svg,
+#notes2 svg + svg {
   animation-delay: -0.77s;
   left: 15px;
   top: 12px;
 }
-#air {
+#air,
+#airGuest {
   left: 53%;
   top: 23%;
   width: 5%;
   transform: rotate(19deg);
 }
-#air b {
+#air b,
+#airGuest b {
   display: block;
   border-bottom: 2px solid #ddf9ff;
   border-radius: 50%;
   height: 7px;
   animation: wind 1.7s infinite ease-out;
 }
-#air b:nth-child(2) {
+#air b:nth-child(2),
+#airGuest b:nth-child(2) {
   animation-delay: -0.6s;
 }
-#air b:nth-child(3) {
+#air b:nth-child(3),
+#airGuest b:nth-child(3) {
   animation-delay: -1.2s;
 }
 @keyframes wind {
@@ -487,8 +499,8 @@ main {
 }
 #devices {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: clamp(8px, 0.95vw, 17px);
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: clamp(8px, 0.95vw, 15px);
   z-index: 3;
 }
 .device {
@@ -1890,7 +1902,8 @@ input[type='range'] {
     border-color 0.22s,
     opacity 0.16s;
 }
-.three #air {
+.three #air,
+.three #airGuest {
   transform-origin: top left;
 }
 .three #navReadout,
@@ -2812,7 +2825,9 @@ input[type='range'] {
 .withCat #pins,
 .withCat #glows,
 .withCat #air,
+.withCat #airGuest,
 .withCat #notes,
+.withCat #notes2,
 .playingCat #lookLabel,
 .playingCat #navReadout {
   display: none !important;
@@ -3328,5 +3343,56 @@ button.curtainRoom:disabled .toWindow {
 }
 
 .powerSwitch[aria-busy=true]::before { outline: 1px dashed #ffcd87; outline-offset: 2px; }
-.withResident :is(#pins, #air, #notes, #glows, #catMark), .followingResident :is(#lookLabel, #navReadout) { visibility:hidden; pointer-events:none; }
+.withResident :is(#pins, #air, #airGuest, #notes, #notes2, #glows, #catMark), .followingResident :is(#lookLabel, #navReadout) { visibility:hidden; pointer-events:none; }
+.cctSlider input[type="range"] {
+  background: linear-gradient(90deg, #ffbe6b 0%, #fff4df 50%, #b8dbff 100%) !important;
+}
+.cctPresets {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cctPresets button,
+.fanGears button {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 6px;
+  background: #1a1b2a;
+  color: var(--soft);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+.cctPresets button[aria-pressed="true"],
+.fanGears button[aria-pressed="true"] {
+  background: #7c5cff36;
+  border-color: #b79eff88;
+  color: #f3eeff;
+}
+.fanBox {
+  margin-top: 14px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #141523;
+}
+.fanBox .hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+.fanBox .hdr h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.fanGears {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
 .withResident #orbitView {cursor:grab;}

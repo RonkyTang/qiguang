@@ -12,9 +12,9 @@ $$('[data-ico]').forEach((i) => (i.outerHTML = icon(i.dataset.ico)));
 let camera = null,
   values = [...defaults];
 $('#glows').innerHTML = '<i></i>'.repeat(10);
-function illuminate(dev) {
+function illuminate(dev, extras = null) {
   values = dev.slice();
-  camera?.lighting(values);
+  camera?.lighting(values, extras);
 }
 function useStill() {
   $('#staticNote').hidden = false;
@@ -139,8 +139,14 @@ function music(on) {
       76, 0, 79, 0, 74, 72, 0, 0, 71, 0, 72, 76, 0, 0, 67, 0, 69, 0, 72, 0, 76, 74, 72, 0, 67, 0, 74,
       0, 71, 0, 69, 0,
     ];
-  const note = (n, v, d, lag = 0) => {
+  const note = (n, v, d, lag = 0, pan = 0) => {
     const t = ac.currentTime + lag;
+    const out = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    if (out) {
+      out.pan.value = pan;
+      out.connect(bus);
+    }
+    const dest = out || bus;
     for (const [mult, amp] of [
       [1, 1],
       [2, 0.137],
@@ -153,7 +159,7 @@ function music(on) {
       g.gain.exponentialRampToValueAtTime(v * amp, t + 0.026);
       g.gain.exponentialRampToValueAtTime(0.00001, t + d / Math.sqrt(mult));
       o.connect(g);
-      g.connect(bus);
+      g.connect(dest);
       o.start(t);
       o.stop(t + d + 0.02);
     }
@@ -161,11 +167,11 @@ function music(on) {
   const tick = () => {
     const chord = chords[Math.floor(beat / 8)];
     if (beat % 8 === 0) {
-      chord.forEach((n, j) => note(n, 0.073, 4.6, 0.043 * j));
-      note(chord[0] - 12, 0.088, 3.65);
+      chord.forEach((n, j) => note(n, 0.073, 4.6, 0.043 * j, j % 2 ? 0.34 : -0.34));
+      note(chord[0] - 12, 0.088, 3.65, 0, 0);
     }
-    if (beat % 8 === 4) note(chord[2], 0.049, 2.2);
-    if (melody[beat]) note(melody[beat], 0.068, 2.48);
+    if (beat % 8 === 4) note(chord[2], 0.049, 2.2, 0, -0.25);
+    if (melody[beat]) note(melody[beat], 0.068, 2.48, 0, (beat % 4 < 2 ? 0.28 : -0.28));
     beat = (beat + 1) % 32;
   };
   beat = 0;

@@ -8,6 +8,7 @@ const destinations = [
   [6, 383, 714, '卫生间'],
   [7, 132, 635, '次卧'],
   [8, 340, 309, '主卧'],
+  [9, 432, 567, '廊厅'],
 ];
 const roomPaths = [
   'M650 810H810V1040H650Z',
@@ -18,10 +19,11 @@ const roomPaths = [
   'M269 625H500V810H269Z',
   'M0 490H18V435H185V510H364V625H269V810H0Z',
   'M185 110H500V510H185Z',
+  'M364 510H500V625H364Z',
 ];
 function mapDialog() {
   const active = camera?.site || 0;
-  const zoneBySite = [-1, 6, 3, 0, 5, 0, 4, 2, 1];
+  const zoneBySite = [-1, 6, 3, 0, 5, 0, 4, 2, 1, 7];
   const on = (i) => zoneIds[zoneBySite[i]].some((k) => (review ? review.after : lab.s.dev)[k] > 0);
   const dashes = (a, b, step, pos, dir) =>
     Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) =>

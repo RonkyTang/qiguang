@@ -20,7 +20,7 @@ function runChecks() {
   const run = (m, text) => m.submit(text);
   const only = (m, ids, level) =>
     m.s.dev.every((v, i) => v === (ids.includes(i) ? level : defaults[i]));
-  section('逐灯调光', '十路照明从 0 到 100 的每档整数值，检查目标值和其他设备不变。');
+  section('逐灯调光', '十七路照明从 0 到 100 的每档整数值，检查目标值和其他设备不变。');
   for (const v of [
     0,
     100,
@@ -33,22 +33,30 @@ function runChecks() {
     }
   section('开关与分区', '检查开关、房间联动和独立回路的区别。');
   for (const [t, ids] of Object.entries({
-    客厅灯: [0, 6],
-    客餐厅灯: [0, 6],
-    主卧灯: [1, 7],
+    客厅灯: [0, 6, 16, 18],
+    客餐厅灯: [0, 6, 16, 18],
+    主卧灯: [1, 7, 12],
     卫生间灯: [4, 9],
-    儿童房灯: [2],
+    儿童房灯: [2, 13, 14],
     客厅吊灯: [6],
-    卧室灯: [1, 2, 7],
+    客厅主灯: [6],
+    卧室灯: [1, 2, 7, 12, 13, 14],
     客厅灯槽: [0],
     主卧吸顶灯: [7],
+    主卧射灯: [12],
     浴室镜前灯: [9],
+    镜底灯带: [9],
     洗手间筒灯: [4],
-    玄关灯: [8],
-    餐厅灯: [0],
+    玄关灯: [8, 15],
+    入户柜灯带: [15],
+    餐厅灯: [16],
+    廊厅灯: [17],
+    电视光追灯带: [18],
+    次卧门灯: [13],
+    次卧灯带: [14],
     阳台灯: [5],
     厨房灯: [3],
-    灯带: [0, 1],
+    灯带: [0, 1, 9, 14, 15, 18],
     全屋灯: lightIds,
     所有灯: lightIds,
     全部灯: lightIds,
@@ -148,12 +156,12 @@ function runChecks() {
       '不执行：' + t,
       (m) => m.submit(t).code === 'invalid' && !m.s.ask && same(m.s.dev, defaults),
     );
-  section('访客权限', '访客仅可操作客厅设备，混合授权的指令整体拒绝。');
+  section('访客权限', '访客仅可操作客餐厅设备，混合授权的指令整体拒绝。');
   for (const i of lightIds)
     check('访客调节' + Names[i], (m) => {
       m.role(1);
       const e = run(m, Names[i] + '调到27%');
-      return [0, 6].includes(i)
+      return [0, 6, 16, 18].includes(i)
         ? e.code === 'done' && only(m, [i], 27)
         : e.code === 'denied' && same(m.s.dev, defaults);
     });
@@ -174,7 +182,7 @@ function runChecks() {
       const e = m.submit(cmd);
       return (
         e.code === 'done' && same(e.before, prev) &&
-        same(m.s.dev, prev.map((v, i) => (i < 10 ? v || manual[i] : v))) &&
+        same(m.s.dev, prev.map((v, i) => (isLight(i) ? v || manual[i] : v))) &&
         same(e.after, m.s.dev) && same(m.s.curtains, curtains) && m.submit(cmd).code === 'same'
       );
     });
@@ -192,7 +200,7 @@ function runChecks() {
         same(e.before, prev) &&
         same(
           m.s.dev,
-          prev.map((v, i) => (i < 10 ? 0 : v)),
+          prev.map((v, i) => (isLight(i) ? 0 : v)),
         ) &&
         same(e.after, m.s.dev) &&
         same(m.s.curtains, curtains) &&
@@ -224,12 +232,27 @@ function runChecks() {
       );
     });
   }
-  section('空调与音乐', '模拟目标温度、播放和暂停，检查灯光不被影响。');
+  section('空调、风扇主灯与双 HomePod 音乐', '模拟双空调控温、风扇主灯冷暖色温与3档风速、双 HomePod Mini 播放和暂停。');
   for (let i = 16; i <= 30; i++)
     check(
-      `空调 ${i}°C`,
+      `客厅空调 ${i}°C`,
       (m) => run(m, '客厅空调调到' + i + '度').code === 'done' && only(m, [10], i),
     );
+  check('次卧中央空调 25°C → 关闭', (m) => {
+    if (run(m, '次卧空调调到25度').code !== 'done' || !only(m, [19], 25)) return false;
+    return run(m, '关闭次卧空调').code === 'done' && same(m.s.dev, defaults);
+  });
+  check('客厅主灯冷暖色温与3档风扇', (m) => {
+    if (run(m, '客厅主灯调成暖光').code !== 'done' || m.s.cct[6] !== 3000 || !m.s.dev[6]) return false;
+    if (run(m, '客厅主灯色温5800K').code !== 'done' || m.s.cct[6] !== 5800) return false;
+    if (run(m, '客厅主灯风扇调到2档').code !== 'done' || m.s.fan[6] !== 2) return false;
+    return run(m, '关闭客厅风扇').code === 'done' && m.s.fan[6] === 0;
+  });
+  check('次卧主灯冷暖色温与3档风扇', (m) => {
+    if (run(m, '次卧主灯调成冷白光').code !== 'done' || m.s.cct[2] !== 6000 || !m.s.dev[2]) return false;
+    if (run(m, '次卧主灯风扇开到3档').code !== 'done' || m.s.fan[2] !== 3) return false;
+    return run(m, '关闭次卧风扇').code === 'done' && m.s.fan[2] === 0;
+  });
   check('二十六度 → 凉一点', (m) => {
     run(m, '把空调调到二十六度');
     return run(m, '再凉一点').code === 'done' && only(m, [10], 25);

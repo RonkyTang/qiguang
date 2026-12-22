@@ -420,43 +420,55 @@ main {
   box-shadow: 0 0 0 4px #ffffff44;
 }
 #notes,
-#air {
+#notes2,
+#air,
+#airGuest {
   position: absolute;
   pointer-events: none;
   display: none;
 }
-#notes {
+#notes,
+#notes2 {
   left: 19%;
   top: 35%;
   color: white;
 }
-#notes svg {
+#notes svg,
+#notes2 svg {
   position: absolute;
   animation: note 1.6s infinite both ease-out;
   filter: drop-shadow(0 1px 2px #4d227a);
 }
-#notes svg + svg {
+#notes2 svg {
+  animation-delay: -0.45s;
+}
+#notes svg + svg,
+#notes2 svg + svg {
   animation-delay: -0.77s;
   left: 15px;
   top: 12px;
 }
-#air {
+#air,
+#airGuest {
   left: 53%;
   top: 23%;
   width: 5%;
   transform: rotate(19deg);
 }
-#air b {
+#air b,
+#airGuest b {
   display: block;
   border-bottom: 2px solid #ddf9ff;
   border-radius: 50%;
   height: 7px;
   animation: wind 1.7s infinite ease-out;
 }
-#air b:nth-child(2) {
+#air b:nth-child(2),
+#airGuest b:nth-child(2) {
   animation-delay: -0.6s;
 }
-#air b:nth-child(3) {
+#air b:nth-child(3),
+#airGuest b:nth-child(3) {
   animation-delay: -1.2s;
 }
 @keyframes wind {
@@ -487,8 +499,8 @@ main {
 }
 #devices {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: clamp(8px, 0.95vw, 17px);
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: clamp(8px, 0.95vw, 15px);
   z-index: 3;
 }
 .device {
@@ -1890,7 +1902,8 @@ input[type='range'] {
     border-color 0.22s,
     opacity 0.16s;
 }
-.three #air {
+.three #air,
+.three #airGuest {
   transform-origin: top left;
 }
 .three #navReadout,
@@ -2812,7 +2825,9 @@ input[type='range'] {
 .withCat #pins,
 .withCat #glows,
 .withCat #air,
+.withCat #airGuest,
 .withCat #notes,
+.withCat #notes2,
 .playingCat #lookLabel,
 .playingCat #navReadout {
   display: none !important;
@@ -3328,7 +3343,58 @@ button.curtainRoom:disabled .toWindow {
 }
 
 .powerSwitch[aria-busy=true]::before { outline: 1px dashed #ffcd87; outline-offset: 2px; }
-.withResident :is(#pins, #air, #notes, #glows, #catMark), .followingResident :is(#lookLabel, #navReadout) { visibility:hidden; pointer-events:none; }
+.withResident :is(#pins, #air, #airGuest, #notes, #notes2, #glows, #catMark), .followingResident :is(#lookLabel, #navReadout) { visibility:hidden; pointer-events:none; }
+.cctSlider input[type="range"] {
+  background: linear-gradient(90deg, #ffbe6b 0%, #fff4df 50%, #b8dbff 100%) !important;
+}
+.cctPresets {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cctPresets button,
+.fanGears button {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 6px;
+  background: #1a1b2a;
+  color: var(--soft);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+.cctPresets button[aria-pressed="true"],
+.fanGears button[aria-pressed="true"] {
+  background: #7c5cff36;
+  border-color: #b79eff88;
+  color: #f3eeff;
+}
+.fanBox {
+  margin-top: 14px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #141523;
+}
+.fanBox .hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+.fanBox .hdr h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.fanGears {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
 .withResident #orbitView {cursor:grab;}
 
 /* Compact city / sky readout; keep the model viewport clear. */
@@ -5257,11 +5323,11 @@ body:has(#rack:not([hidden])) #feed {margin-bottom:max(0px,calc(var(--rack-heigh
 <button id="moreToggle" aria-controls="morePanel" aria-expanded="false" aria-label="更多操作" title="更多操作"><i data-ico="Ellipsis"></i></button></div></div>
 <div id="morePanel" hidden><button class="topbtn play" id="demo"><i data-ico="CirclePlay"></i><span>自动演示</span></button><button class="topbtn" id="test"><i data-ico="ShieldCheck"></i><span>运行自检</span></button><button class="iconbtn" id="reset" aria-label="重置实验室" title="重置实验室"><i data-ico="RotateCcw"></i>重置住宅</button><b class="divider"></b><button id="who" aria-label="切换身份"></button><button id="guide"><i data-ico="CircleHelp"></i>使用说明</button></div></header>
 <main><section class="home" aria-label="互动房间">
-<div class="stage"><div id="scene"><canvas id="homePic" width="1840" height="1223" role="img" aria-label="实景住宅全屋俯瞰图"></canvas><canvas id="orbitView" tabindex="0" role="img" aria-label="三维房间，拖动旋转，滚轮缩放，方向键转动，Home 键归位"></canvas><div id="glows"></div><div id="air"><b></b><b></b><b></b></div><div id="notes"><i data-ico="Music2"></i><i data-ico="Music2"></i></div><div id="pins"></div><div id="festivalAtmosphere" class="threeOnly" aria-hidden="true" hidden></div><div id="rosterHud" class="threeOnly" aria-label="房间成员"><button type="button" id="festivalBanner" hidden></button><div id="petHudList"></div><div id="residentHudList"></div></div><div id="catUI" class="threeOnly"><span id="catMark" hidden aria-hidden="true"></span><button id="catLeave" hidden aria-label="让宠物去玩，返回原视角"><i data-ico="X"></i>让它去玩</button><div id="catBar" hidden role="group" aria-label="和宠物玩"><button data-play="pet"></button><button data-play="paw"></button><button data-play="toy"></button></div></div></div><button id="lookLabel" hidden></button><div id="navReadout" class="threeOnly" aria-hidden="true"><span class="navHint"><i data-ico="Rotate3d"></i><span class="mouseHint">拖动旋转<span>·</span>滚轮缩放</span><span class="touchHint">滑动旋转<span>·</span>双指缩放</span></span><span class="navValues"><span class="compass"><b></b></span><span id="angle"></span><span id="scale"></span></span></div><span id="staticNote" hidden>固定视角 · 3D 未启用</span></div>
+<div class="stage"><div id="scene"><canvas id="homePic" width="1840" height="1223" role="img" aria-label="实景住宅全屋俯瞰图"></canvas><canvas id="orbitView" tabindex="0" role="img" aria-label="三维房间，拖动旋转，滚轮缩放，方向键转动，Home 键归位"></canvas><div id="glows"></div><div id="air"><b></b><b></b><b></b></div><div id="airGuest"><b></b><b></b><b></b></div><div id="notes"><i data-ico="Music2"></i><i data-ico="Music2"></i></div><div id="notes2"><i data-ico="Music2"></i><i data-ico="Music2"></i></div><div id="pins"></div><div id="festivalAtmosphere" class="threeOnly" aria-hidden="true" hidden></div><div id="rosterHud" class="threeOnly" aria-label="房间成员"><button type="button" id="festivalBanner" hidden></button><div id="petHudList"></div><div id="residentHudList"></div></div><div id="catUI" class="threeOnly"><span id="catMark" hidden aria-hidden="true"></span><button id="catLeave" hidden aria-label="让宠物去玩，返回原视角"><i data-ico="X"></i>让它去玩</button><div id="catBar" hidden role="group" aria-label="和宠物玩"><button data-play="pet"></button><button data-play="paw"></button><button data-play="toy"></button></div></div></div><button id="lookLabel" hidden></button><div id="navReadout" class="threeOnly" aria-hidden="true"><span class="navHint"><i data-ico="Rotate3d"></i><span class="mouseHint">拖动旋转<span>·</span>滚轮缩放</span><span class="touchHint">滑动旋转<span>·</span>双指缩放</span></span><span class="navValues"><span class="compass"><b></b></span><span id="angle"></span><span id="scale"></span></span></div><span id="staticNote" hidden>固定视角 · 3D 未启用</span></div>
 <div id="dock"><div class="viewRail threeOnly"><button id="map" title="户型导览"><i data-ico="PanelTop"></i>户型图</button><button id="previousRoom" title="上一个视角" aria-label="上一个视角"><i data-ico="ChevronLeft"></i></button><label><i data-ico="Scan"></i><select id="siteView" aria-label="切换室内视角"></select><i data-ico="ChevronDown"></i></label><button id="nextRoom" title="下一个视角" aria-label="下一个视角"><i data-ico="ChevronRight"></i></button></div><button id="rackToggle" aria-expanded="false" aria-controls="rack" title="设备控制" aria-label="设备控制"><i data-ico="SlidersHorizontal"></i><span>设备</span><i data-ico="ChevronDown"></i></button></div>
 <div class="rack" id="rack" hidden aria-label="设备控制">
 <div class="rackTitle"><h1 id="sceneName">我的家</h1><div id="stats"></div><button id="closeRack" aria-label="收起设备面板"><i data-ico="X"></i></button></div>
-<div class="rackHead"><div id="deviceNav"><button data-panel="0">客厅<span>与</span>卧室</button><button data-panel="1">厨卫<span>与</span>阳台</button><button data-panel="2">空调<span>与</span>音乐</button></div>
+<div class="rackHead"><div id="deviceNav"><button data-panel="0">客餐厅</button><button data-panel="1">卧室</button><button data-panel="2">厨卫<span>与</span>廊玄</button><button data-panel="3">空调<span>与</span>音响</button></div>
 <div class="globalLights" role="group" aria-label="全屋照明">
 <button id="allLightsOn" aria-label="打开所有灯"><i data-ico="Lightbulb"></i><span>打开所有灯</span><span class="compact">全开</span></button>
 <button id="allLightsOff" aria-label="关闭所有灯"><i data-ico="LightbulbOff"></i><span>关闭所有灯</span><span class="compact">全关</span></button>
@@ -6498,21 +6564,29 @@ function getFestivalState(date = new Date(), country = 'CN', previewTheme = 'aut
 const Names = [
   '客餐厅灯带',
   '主卧灯带',
-  '次卧顶灯',
+  '次卧主灯',
   '厨房筒灯',
-  '卫生间筒灯',
+  '卫生间射灯',
   '阳台顶灯',
-  '客厅吊灯',
-  '主卧顶灯',
-  '玄关筒灯',
-  '镜前灯',
+  '客厅主灯',
+  '主卧主灯',
+  '玄关射灯',
+  '镜底灯带',
   '客厅空调',
   '客厅音响',
+  '主卧射灯',
+  '次卧门灯',
+  '次卧灯带',
+  '入户柜灯带',
+  '餐厅射灯',
+  '廊厅射灯',
+  '电视光追灯带',
+  '次卧空调',
 ];
 const Icons = [
   'PanelTop',
   'BedDouble',
-  'BedSingle',
+  'LampCeiling',
   'CookingPot',
   'Bath',
   'WashingMachine',
@@ -6521,44 +6595,147 @@ const Icons = [
   'DoorOpen',
   'LampWallDown',
   'AirVent',
-  'Music2',
+  'Speaker',
+  'Lamp',
+  'Lamp',
+  'LampWallUp',
+  'LampWallDown',
+  'LampCeiling',
+  'CircleDot',
+  'Monitor',
+  'AirVent',
 ];
 const Roles = ['屋主', '访客'],
-  defaults = [85, 87, 0, 85, 94, 0, 0, 92, 40, 78, 0, 0],
-  manual = [85, 87, 80, 85, 94, 75, 85, 92, 70, 78, 24, 1];
-const lightIds = Array.from({ length: 10 }, (_, i) => i);
-// Keep the original twelve device channels intact. Only command IDs span both arrays.
+  defaults = [85, 87, 0, 85, 94, 0, 0, 92, 40, 78, 0, 0, 0, 0, 0, 55, 75, 45, 0, 0],
+  manual = [85, 87, 80, 85, 94, 75, 85, 92, 70, 78, 24, 1, 80, 75, 80, 80, 85, 75, 85, 25];
+const lightIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18];
+const acIds = [10, 19];
+const speakerId = 11;
+const fanLightIds = [2, 6];
+const isLight = (i) => lightIds.includes(i);
+const isAc = (i) => acIds.includes(i);
+const isFanLight = (i) => fanLightIds.includes(i);
+const fanLabels = ['关闭', '1档柔风', '2档清风', '3档强风'];
+function cctLabel(k) {
+  const v = Math.round(Number(k) || 4000);
+  return v <= 3300 ? `${v}K 暖光` : v >= 5300 ? `${v}K 冷白` : `${v}K 自然光`;
+}
+// Keep the original twelve device channels intact. New circuits append at 12..19; curtains follow Names.length.
 const curtainRooms = ['客厅', '主卧', '次卧'];
 const curtainIds = curtainRooms.map((_, i) => Names.length + i);
 const controlNames = Names.concat(curtainRooms.map((name) => name + '窗帘'));
 function valueText(i, n) {
   if (i >= Names.length) return n ? '已关闭' : '已打开';
-  if (!n) return i === 11 ? '未播放' : '已关闭';
-  return i < 10 ? n + '%' : i === 10 ? n + '°C' : '播放中';
+  if (!n) return i === speakerId ? '未播放' : '已关闭';
+  if (isLight(i)) return n + '%';
+  if (isAc(i)) return n + '°C';
+  return '播放中';
 }
-const allowed = (role, i) => role === 0 || [0, 6, 10, 11, curtainIds[0]].includes(i);
-const zoneNames = ['客餐厅', '主卧', '次卧', '厨房', '卫生间', '阳台', '玄关'];
-const zoneIds = [[0, 6], [1, 7], [2], [3], [4, 9], [5], [8]];
+function deviceDetailText(i, s) {
+  const base = valueText(i, s.dev[i]);
+  if (!isFanLight(i)) return base;
+  const parts = [base];
+  if (s.dev[i]) parts.push(cctLabel(s.cct?.[i] ?? 4000));
+  const f = s.fan?.[i] || 0;
+  if (f > 0) parts.push(`风扇${fanLabels[f]}`);
+  return parts.join(' · ');
+}
+const allowed = (role, i) => role === 0 || [0, 6, 10, 11, 16, 18, curtainIds[0]].includes(i);
+const zoneNames = ['客餐厅', '主卧', '次卧', '厨房', '卫生间', '阳台', '玄关', '廊厅'];
+const zoneIds = [
+  [0, 6, 16, 18],
+  [1, 7, 12],
+  [2, 13, 14],
+  [3],
+  [4, 9],
+  [5],
+  [8, 15],
+  [17],
+];
 const alias = {
   客厅主灯: [6],
-  主卧主灯: [7],
-  次卧主灯: [2],
-  阳台主灯: [5],
+  客厅风扇灯: [6],
+  客厅风扇主灯: [6],
+  客厅风扇: [6],
+  客厅吊灯: [6],
   客厅顶灯: [6],
-  灯条: [0, 1],
+  主卧主灯: [7],
+  主卧顶灯: [7],
+  主卧吸顶灯: [7],
+  主卧中间主灯: [7],
+  主卧顶部灯带: [1],
+  床头灯带: [1],
+  主卧射灯: [12],
+  主卧顶部射灯: [12],
+  床头射灯: [12],
+  床尾射灯: [12],
+  次卧主灯: [2],
+  次卧顶灯: [2],
+  次卧风扇灯: [2],
+  次卧风扇主灯: [2],
+  次卧风扇: [2],
+  次卧门灯: [13],
+  次卧入门灯: [13],
+  次卧入门射灯: [13],
+  次卧射灯: [13],
+  次卧灯带: [14],
+  次卧衣柜灯带: [14],
+  衣柜灯带: [14],
+  阳台主灯: [5],
+  阳台顶灯: [5],
+  灯条: [0, 1, 9, 14, 15, 18],
+  镜灯: [9],
+  镜前灯: [9],
+  镜底灯带: [9],
+  镜子灯带: [9],
   卫生间镜前灯: [9],
-  玄关灯: [8],
+  卫生间镜灯: [9],
+  卫生间灯带: [9],
+  卫生间筒灯: [4],
+  卫生间射灯: [4],
+  玄关灯: [8, 15],
+  玄关筒灯: [8],
+  玄关射灯: [8],
+  入户门灯: [8],
+  入户门射灯: [8],
+  入户射灯: [8],
+  入户柜灯带: [15],
+  玄关柜灯带: [15],
+  鞋柜灯带: [15],
+  入户灯带: [15],
+  廊厅灯: [17],
+  廊厅射灯: [17],
+  过道灯: [17],
+  过道射灯: [17],
+  走廊灯: [17],
+  走廊射灯: [17],
+  餐厅灯: [16],
+  餐厅射灯: [16],
+  餐桌灯: [16],
+  餐桌射灯: [16],
+  电视光追灯带: [18],
+  电视灯带: [18],
+  光追灯带: [18],
+  电视氛围灯: [18],
+  电视氛围灯带: [18],
+  电视背光: [18],
+  电视背光灯带: [18],
   主灯: [6, 7, 2],
-  客厅: [0, 6],
-  餐厅: [0],
-  客餐厅: [0, 6],
-  主卧: [1, 7],
-  次卧: [2],
+  风扇灯: [6, 2],
+  风扇: [6],
+  客厅: [0, 6, 16, 18],
+  餐厅: [16],
+  客餐厅: [0, 6, 16, 18],
+  主卧: [1, 7, 12],
+  次卧: [2, 13, 14],
   厨房: [3],
   卫生间: [4, 9],
   阳台: [5],
-  玄关: [8],
-  过道: [8],
+  玄关: [8, 15],
+  入户门: [8, 15],
+  廊厅: [17],
+  过道: [17],
+  走廊: [17],
   镜前: [9],
   主卧灯带: [1],
   主卧灯槽: [1],
@@ -6567,19 +6744,28 @@ const alias = {
   客餐厅灯带: [0],
   客厅灯槽: [0],
   吊灯: [6],
-  顶灯: [2, 5, 7],
+  顶灯: [2, 5, 6, 7],
   筒灯: [3, 4, 8],
-  灯带: [0, 1],
-  卧室: [1, 2, 7],
+  射灯: [4, 8, 12, 13, 16, 17],
+  灯带: [0, 1, 9, 14, 15, 18],
+  卧室: [1, 2, 7, 12, 13, 14],
   全屋: lightIds,
   全部: lightIds,
   所有: lightIds,
   全: lightIds,
   空调: [10],
   客厅空调: [10],
+  次卧空调: [19],
+  次卧中央空调: [19],
+  所有空调: acIds,
+  全部空调: acIds,
+  全屋空调: acIds,
   音乐: [11],
   音响: [11],
   客厅音响: [11],
+  homepod: [11],
+  homepodmini: [11],
+  客厅homepod: [11],
   客餐厅窗帘: [curtainIds[0]],
   卧室窗帘: curtainIds.slice(1),
   窗帘: curtainIds,
@@ -6603,7 +6789,7 @@ function cnNumber(a) {
   return [...a].map((c) => nums.indexOf(c)).join('');
 }
 function parse(raw, ask, last) {
-  const bad = (msg = '请一次说一个动作，例如“打开客厅吊灯”。') => ({ kind: 'invalid', msg });
+  const bad = (msg = '请一次说一个动作，例如“打开客厅主灯”。') => ({ kind: 'invalid', msg });
   const curtainAsk = ask?.device === 'curtain';
   const lightAsk = ask && !curtainAsk;
   let s = String(raw)
@@ -6626,11 +6812,14 @@ function parse(raw, ask, last) {
     .replace(/次卧室|小卧室|客卧|儿童房/g, '次卧')
     .replace(/洗手间|浴室|厕所/g, '卫生间')
     .replace(/阳台办公区|办公区/g, '阳台')
+    .replace(/走廊/g, '廊厅')
     .replace(/吸顶灯/g, '顶灯')
     .replace(/灯槽/g, '灯带')
     .replace(/电灯|照明灯|灯光/g, '灯')
     .replace(/音箱|扬声器/g, '音响')
-    .replace(/冷气/g, '空调');
+    .replace(/冷气/g, '空调')
+    .replace(/HomePod\s*Mini/gi, 'homepodmini')
+    .replace(/HomePod/gi, 'homepod');
   if (
     /^(?:取消|取消执行|取消操作|撤销指令|算了|停下|先等等|等1下|等等|撤销|不用了|别执行|别开了|别关了|不要执行|停止执行|中止|打住|停|等)$/.test(
       s,
@@ -6645,12 +6834,15 @@ function parse(raw, ask, last) {
     if (t.includes('窗帘')) return Object.hasOwn(alias, t) ? alias[t] : null;
     t = t
       .replace(/全部灯带|所有灯带|全屋灯带/g, '灯带')
+      .replace(/全部射灯|所有射灯|全屋射灯/g, '射灯')
       .replace('两盏', '')
       .replace('那盏', '')
       .replace('所有灯具', '所有灯');
     if (t === '它' || t === '这个灯')
-      return last != null && (t === '它' || last < 10) ? [last] : null;
+      return last != null && (t === '它' || isLight(last)) ? [last] : null;
+    const low = t.toLowerCase();
     if (Object.hasOwn(alias, t)) return alias[t];
+    if (Object.hasOwn(alias, low)) return alias[low];
     if (t.endsWith('灯') && Object.hasOwn(alias, t.slice(0, -1)) && !/空调|音响|音乐/.test(t))
       return alias[t.slice(0, -1)];
     return null;
@@ -6667,7 +6859,7 @@ function parse(raw, ask, last) {
     .replace(/窗帘(?:关闭|关上|关掉|拉上|合上)了吗$/, '窗帘关了吗')
     .replace(/窗帘(?:拉开|开启)了吗$/, '窗帘打开了吗');
   const q = s.match(
-    /^(?:看看|查看|查询|现在|目前|请问)*(.*?)(?:现在)?(?:状态|亮度多少|几度|多少度|多少|温度|打开了吗|关了吗|亮着吗|开着吗|开了吗|亮了吗|开没开|亮不亮|怎么样|是否开启)$/,
+    /^(?:看看|查看|查询|现在|目前|请问)*(.*?)(?:现在)?(?:状态|亮度多少|几度|多少度|多少|温度|色温|几档|风速|打开了吗|关了吗|亮着吗|开着吗|开了吗|亮了吗|开没开|亮不亮|怎么样|是否开启)$/,
   );
   if (q && idsFor(q[1])) return { kind: 'query', ids: idsFor(q[1]) };
   if (/^(查看|查询|看看)/.test(s)) {
@@ -6715,22 +6907,53 @@ function parse(raw, ask, last) {
     let t = s.replace(/^(就|选|是|要)/, '');
     if (t === '都') t = '全部';
     const ids = idsFor(t);
-    if (ids && ids.every((i) => i < 10))
+    if (ids && ids.every((i) => isLight(i)))
       return { kind: 'set', op: ask.op, amount: ask.amount, ids, resumed: true };
   }
-  if (/^(?:客厅)?(?:播放|放|打开|来|继续播放)(?:1首|点|些)?(?:轻|钢琴|背景)?音乐$/.test(s))
-    return { kind: 'set', ids: [11], op: 'on' };
-  if (/^(?:暂停|停止|暂停播放|停止播放)(?:客厅)?(?:音乐|音响)?$/.test(s))
-    return { kind: 'set', ids: [11], op: 'off' };
+  if (/^(?:客厅|用homepod(?:mini)?)?(?:播放|放|打开|来|继续播放)(?:1首|点|些)?(?:轻|钢琴|背景)?音乐$/.test(s))
+    return { kind: 'set', ids: [speakerId], op: 'on' };
+  if (/^(?:暂停|停止|暂停播放|停止播放)(?:客厅|homepod(?:mini)?)?(?:音乐|音响)?$/.test(s))
+    return { kind: 'set', ids: [speakerId], op: 'off' };
+
+  // Fan ceiling light controls (客厅主灯 id=6, 次卧主灯 id=2): 0=off, 1/2/3 gears
+  if (/风扇/.test(s)) {
+    const fanIds = s.includes('次卧') ? [2] : s.includes('客厅') ? [6] : last != null && isFanLight(last) ? [last] : [6];
+    if (/^(?:关闭|关掉|关上|关了|关|停止)/.test(s) || /(?:关闭|关掉|关了|关)$/.test(s)) {
+      return { kind: 'set', ids: fanIds, op: 'fan', amount: 0 };
+    }
+    const gearNum = s.match(/([0-3])(?:档|级)/);
+    if (gearNum) return { kind: 'set', ids: fanIds, op: 'fan', amount: Number(gearNum[1]) };
+    if (/低档|1档|柔风|微风|小风/.test(s)) return { kind: 'set', ids: fanIds, op: 'fan', amount: 1 };
+    if (/中档|2档|清风|中风/.test(s)) return { kind: 'set', ids: fanIds, op: 'fan', amount: 2 };
+    if (/高档|3档|强风|大风|最大/.test(s)) return { kind: 'set', ids: fanIds, op: 'fan', amount: 3 };
+    if (/^(?:打开|开启|开)/.test(s) || /(?:打开|开启|开)$/.test(s)) {
+      return { kind: 'set', ids: fanIds, op: 'fan', amount: 1 };
+    }
+    const badGear = s.match(/(\d+)(?:档|级)/);
+    if (badGear) return bad('风扇档位仅支持 0 到 3 档（关闭 / 1 / 2 / 3 档）。');
+  }
+
+  // Color temperature (CCT) controls on fan ceiling lights (客厅主灯 id=6, 次卧主灯 id=2)
+  if (/色温|暖光|冷光|暖白|冷白|自然光|中性光|\d{4}\s*[kK]/.test(s)) {
+    const cctIds = s.includes('次卧') ? [2] : s.includes('客厅') ? [6] : last != null && isFanLight(last) ? [last] : [6];
+    const kelvin = s.match(/(\d{3,5})\s*[kK]?/);
+    if (kelvin && Number(kelvin[1]) >= 1000) {
+      return { kind: 'set', ids: cctIds, op: 'cct', amount: Number(kelvin[1]) };
+    }
+    if (/暖光|暖白|暖色|黄光/.test(s)) return { kind: 'set', ids: cctIds, op: 'cct', amount: 3000 };
+    if (/自然光|中性光|柔和/.test(s)) return { kind: 'set', ids: cctIds, op: 'cct', amount: 4500 };
+    if (/冷光|冷白|白光|冷色/.test(s)) return { kind: 'set', ids: cctIds, op: 'cct', amount: 6000 };
+  }
+
   // Do not reinterpret a failed curtain answer like “都关闭” as a whole-home light command.
-  if (curtainAsk && !/灯|空调|音乐|音响/.test(s)) return bad('没有识别到窗帘目标，未执行。');
+  if (curtainAsk && !/灯|空调|音乐|音响|homepod/i.test(s)) return bad('没有识别到窗帘目标，未执行。');
   s = s
     .replace(/^(?:全屋开灯|全部开灯|全开灯|1键开灯|1键打开所有灯|所有灯全开)$/, '打开所有灯')
     .replace(/^(?:全屋关灯|全部关灯|全关灯|1键关灯|1键关闭所有灯|所有灯全关)$/, '关闭所有灯')
     .replace(/^灯(?:全都|全部|都|全)/, '全部灯')
     .replace(/^(?:全都|都)(打开|关闭|开|关)$/, '全屋灯$1')
     .replace(/都(?=关闭|打开|开$|关$|调到)/, '')
-    .replace(/^(?:打开|开启)(空调)(?=调到|设为|\d)/, '$1');
+    .replace(/^(?:打开|开启)((?:客厅|次卧)?空调)(?=调到|设为|\d)/, '$1');
   let m,
     op,
     target,
@@ -6760,7 +6983,7 @@ function parse(raw, ask, last) {
   ) {
     target = '它';
     op = /亮|高|暖|热/.test(m[1]) ? 'up' : 'down';
-    if ((last === 10) === /亮|暗/.test(m[1])) return bad();
+    if (isAc(last) === /亮|暗/.test(m[1])) return bad();
   } else if ((m = s.match(new RegExp('^' + action + '(.+?)(?:1点|些)?$')))) {
     target = m[2];
     op = trans(m[1]);
@@ -6772,12 +6995,12 @@ function parse(raw, ask, last) {
   const ids = idsFor(target);
   if (
     !ids ||
-    (!lightAsk && /^(全屋|全|全部|所有|客厅|餐厅|厨房|卫生间|主卧|次卧|阳台|卧室|玄关)$/.test(target))
+    (!lightAsk && /^(全屋|全|全部|所有|客厅|餐厅|厨房|卫生间|主卧|次卧|阳台|卧室|玄关|廊厅|过道)$/.test(target))
   )
     return bad();
   if (ids[0] >= Names.length) return bad('窗帘只支持打开或关闭。');
-  if (ids[0] === 11 && op !== 'on' && op !== 'off') return bad('音响只支持播放或暂停。');
-  if (ids[0] === 10 ? unit === '%' || /亮度|调暗|调亮/.test(s) : unit === '度' || /温度/.test(s))
+  if (ids[0] === speakerId && op !== 'on' && op !== 'off') return bad('音响只支持播放或暂停。');
+  if (isAc(ids[0]) ? unit === '%' || /亮度|调暗|调亮/.test(s) : unit === '度' || /温度/.test(s))
     return bad('单位或属性不匹配，没有操作。');
   return { kind: 'set', ids, op, amount };
 }
@@ -6787,10 +7010,14 @@ const describe = (p) =>
     off: '关闭',
     up: '调高',
     down: '调低',
-    level: `设为 ${p.amount}${p.ids?.[0] === 10 ? '°C' : '%'}`,
+    level: `设为 ${p.amount}${isAc(p.ids?.[0]) ? '°C' : '%'}`,
+    cct: `色温设为 ${cctLabel(p.amount)}`,
+    fan: p.amount ? `风扇设为 ${fanLabels[p.amount]}` : '关闭风扇',
   })[p.op];
 const stateAtStart = () => ({
   dev: [...defaults],
+  cct: { 2: 4000, 6: 4000 },
+  fan: { 2: 0, 6: 0 },
   curtains: curtainRooms.map(() => false),
   role: 0,
   seq: 0,
@@ -6811,6 +7038,10 @@ function machine() {
       steps,
       before,
       after: [...s.dev],
+      beforeCct: { ...s.cct },
+      afterCct: { ...s.cct },
+      beforeFan: { ...s.fan },
+      afterFan: { ...s.fan },
       beforeCurtains: [...s.curtains],
       afterCurtains: [...s.curtains],
     };
@@ -6842,7 +7073,7 @@ function machine() {
       '切换为' + Roles[to],
       'role',
       (ask ? '原来的追问已失效。' : '') +
-        (to ? '访客可以查看所有设备，只能控制客厅。' : '屋主可以控制全部设备。'),
+        (to ? '访客可以查看所有设备，只能控制客餐厅。' : '屋主可以控制全部设备。'),
       [
         ['身份变化', Roles[old] + ' → ' + Roles[to]],
         ['清空上下文', '旧身份的指令和指代不再有效'],
@@ -6865,7 +7096,7 @@ function machine() {
     };
     if (p.kind === 'cancel' && !had && queue?.jobs.length) {
       queue.cancel('已取消未生效的操作。');
-      return no('cancelled','已取消未生效的操作，已完成的部分不变。','停止待办任务');
+      return no('cancelled', '已取消未生效的操作，已完成的部分不变。', '停止待办任务');
     }
     if (p.kind === 'cancel')
       return no(
@@ -6876,7 +7107,10 @@ function machine() {
     const current = s.dev.concat(s.curtains);
     if (p.kind === 'query') {
       s.last = null;
-      return append(text, 'query', formatState(current, p.ids) + '。', [
+      const summary = p.ids
+        .map((i) => (i < Names.length ? `${Names[i]} ${deviceDetailText(i, s)}` : `${controlNames[i]} ${valueText(i, current[i])}`))
+        .join('、');
+      return append(text, 'query', summary + '。', [
         ['理解指令', '查询当前状态'],
         ['只读', '所有身份都可查看'],
         ['读取快照', p.ids.length + ' 台设备'],
@@ -6884,7 +7118,7 @@ function machine() {
       ]);
     }
     if (p.kind === 'invalid') return no('invalid', p.msg);
-    if ((p.kind === 'ask' || p.ids[0] < 10) && p.op === 'level' && (p.amount < 0 || p.amount > 100))
+    if ((p.kind === 'ask' || isLight(p.ids[0])) && p.op === 'level' && (p.amount < 0 || p.amount > 100))
       return no('invalid', '灯光亮度只接受 0% 到 100%，这次没有调整。', '亮度超出范围');
     if (p.kind === 'ask') {
       s.last = null;
@@ -6906,14 +7140,84 @@ function machine() {
     const targets = ids.map((i) => controlNames[i]).join('、');
     const action = targets + ' · ' + describe(p);
     const first = (p.resumed ? '补充目标：' : '') + action;
-    if (ids[0] === 10 && p.op === 'level' && (p.amount < 16 || p.amount > 30))
+
+    // Special attributes on Fan Ceiling Lights: CCT (2700-6500K) and Fan speed (0-3)
+    if (p.op === 'cct' || p.op === 'fan') {
+      if (!ids.every((i) => isFanLight(i))) {
+        return no('invalid', '仅客厅主灯与次卧主灯支持冷暖色温与风扇档位调节。', first);
+      }
+      if (p.op === 'cct' && (!Number.isFinite(p.amount) || p.amount < 2700 || p.amount > 6500)) {
+        return no('invalid', '色温仅支持 2700K 到 6500K。', first);
+      }
+      if (p.op === 'fan' && (!Number.isInteger(p.amount) || p.amount < 0 || p.amount > 3)) {
+        return no('invalid', '风扇档位仅支持 0 到 3 档（关闭 / 1 / 2 / 3 档）。', first);
+      }
+      if (ids.some((i) => !allowed(s.role, i))) {
+        return no('denied', '访客只能控制客餐厅，' + targets + '没有变化。', first, '当前身份不允许操作');
+      }
+      const auth = Roles[s.role] + '可操作' + targets;
+      const unchanged =
+        p.op === 'cct'
+          ? ids.every((i) => s.cct[i] === Math.round(p.amount) && s.dev[i] > 0)
+          : ids.every((i) => s.fan[i] === p.amount);
+      if (unchanged) {
+        s.last = ids.length === 1 ? ids[0] : null;
+        return append(text, 'same', `无需重复操作。${targets}已是当前设定。`, [
+          ['理解指令', first],
+          ['权限通过', auth],
+          ['已是目标状态', '跳过重复操作'],
+          ['状态不变', '没有写入设备状态'],
+        ]);
+      }
+      const e = append(text, 'done', '', [
+        ['理解指令', first],
+        ['权限通过', auth],
+        ['立即执行', '已向模拟设备发送指令'],
+      ]);
+      if (s.fault) {
+        s.fault = false;
+        e.code = 'failed';
+        e.msg = '模拟设备拒绝了这次操作，原状态已保留。';
+        e.steps[3] = ['执行失败', '模拟设备返回失败，未写入任何变更'];
+        s.last = null;
+        return e;
+      }
+      const diff = [];
+      for (const i of ids) {
+        if (p.op === 'cct') {
+          const prevK = s.cct[i];
+          const nextK = Math.round(p.amount);
+          s.cct[i] = nextK;
+          if (!s.dev[i]) s.dev[i] = manual[i];
+          diff.push(`${Names[i]}色温：${prevK}K → ${nextK}K`);
+        } else {
+          const prevF = s.fan[i];
+          s.fan[i] = p.amount;
+          diff.push(`${Names[i]}风扇：${fanLabels[prevF]} → ${fanLabels[p.amount]}`);
+        }
+      }
+      s.last = ids.length === 1 ? ids[0] : null;
+      e.after = [...s.dev];
+      e.afterCct = { ...s.cct };
+      e.afterFan = { ...s.fan };
+      e.msg =
+        p.op === 'cct'
+          ? `${targets}色温已设为 ${cctLabel(p.amount)}。`
+          : p.amount
+            ? `${targets}风扇已设为 ${fanLabels[p.amount]}。`
+            : `${targets}风扇已关闭。`;
+      e.steps[3] = ['已确认变更', diff.join('；')];
+      return e;
+    }
+
+    if (isAc(ids[0]) && p.op === 'level' && (p.amount < 16 || p.amount > 30))
       return no('invalid', '空调可设为 16 到 30°C。请换一个温度。', '设定温度超出范围');
     if (ids.some((i) => !allowed(s.role, i)))
       return no(
         'denied',
         ids.length > 1
-          ? `这组指令包含访客无权控制的${ids[0] >= Names.length ? '窗帘' : '灯'}，整组未执行。`
-          : '访客只能控制客厅，' + targets + '没有变化。',
+          ? `这组指令包含访客无权控制的${ids[0] >= Names.length ? '窗帘' : '设备'}，整组未执行。`
+          : '访客只能控制客餐厅，' + targets + '没有变化。',
         first,
         '当前身份不允许操作',
       );
@@ -6923,8 +7227,8 @@ function machine() {
         next[i] = p.op === 'off'; // true means closed, matching the 3D tracks.
         continue;
       }
-      const v = queue && i < 10 && ['up','down'].includes(p.op) ? queue.planned(i) : next[i],
-        step = i === 10 ? 1 : 10;
+      const v = queue && isLight(i) && ['up', 'down'].includes(p.op) ? queue.planned(i) : next[i],
+        step = isAc(i) ? 1 : 10;
       if ((p.op === 'up' || p.op === 'down') && !v)
         return no('invalid', Names[i] + '还没有打开。请先打开，或直接指定数值。', first, '允许操作');
       next[i] =
@@ -6935,17 +7239,21 @@ function machine() {
             : p.op === 'level'
               ? p.amount
               : Math.min(
-                  i === 10 ? 30 : 100,
-                  Math.max(i === 10 ? 16 : 0, v + (p.op === 'up' ? step : -step)),
+                  isAc(i) ? 30 : 100,
+                  Math.max(isAc(i) ? 16 : 0, v + (p.op === 'up' ? step : -step)),
                 );
     }
-    const auth = Roles[s.role] + '可操作' + (ids.length === 10 ? '全部灯光' : targets);
+    const auth = Roles[s.role] + '可操作' + (ids.length === lightIds.length ? '全部灯光' : targets);
     const wholeHome = ids.length === lightIds.length && ids.every((i) => lightIds.includes(i));
-    const globalAction = wholeHome && (p.op === 'on' || ids.every((i) => next[i] === 0))
-      ? (p.op === 'on' ? '打开' : '关闭') : null;
-    if (queue && (ids[0] < 10 || ids[0] >= Names.length)) {
-      const deferred = queue.enqueue({ids,next,first,auth,text,append,globalAction,magic,op:p.op});
-      if(deferred) return deferred;
+    const globalAction =
+      wholeHome && (p.op === 'on' || ids.every((i) => next[i] === 0))
+        ? p.op === 'on'
+          ? '打开'
+          : '关闭'
+        : null;
+    if (queue && (isLight(ids[0]) || ids[0] >= Names.length)) {
+      const deferred = queue.enqueue({ ids, next, first, auth, text, append, globalAction, magic, op: p.op });
+      if (deferred) return deferred;
     }
     if (ids.every((i) => next[i] === current[i])) {
       s.last = ids.length === 1 ? ids[0] : null;
@@ -6985,14 +7293,14 @@ function machine() {
         ? `已${globalAction}全屋灯光。`
         : ids.length > 1 || ids[0] >= Names.length
           ? formatState(next, ids) + '。'
-          : ids[0] === 11
-            ? next[11]
-              ? '正在客厅播放《窗边夜色》。'
+          : ids[0] === speakerId
+            ? next[speakerId]
+              ? '客厅双 HomePod Mini 正在播放《窗边夜色》。'
               : '音乐已暂停。'
             : Names[ids[0]] +
               (!next[ids[0]]
                 ? '已关闭。'
-                : (ids[0] === 10 ? '已设为 ' : '亮度已设为 ') +
+                : (isAc(ids[0]) ? '已设为 ' : '亮度已设为 ') +
                   valueText(ids[0], next[ids[0]]) +
                   '。');
       e.steps[3] = [
@@ -7009,11 +7317,28 @@ function machine() {
   }
   function submitAction(text, action, queue = null, magic = true) {
     const names = controlNames;
-    const normalizeTarget = (target) => (target === '客厅灯带' ? '客餐厅灯带' : target);
+    const legacyTargetMap = {
+      客厅灯带: '客餐厅灯带',
+      客厅吊灯: '客厅主灯',
+      主卧顶灯: '主卧主灯',
+      次卧顶灯: '次卧主灯',
+      卫生间筒灯: '卫生间射灯',
+      玄关筒灯: '玄关射灯',
+      镜前灯: '镜底灯带',
+      镜灯: '镜底灯带',
+      餐厅灯: '餐厅射灯',
+      廊厅灯: '廊厅射灯',
+      过道灯: '廊厅射灯',
+      过道射灯: '廊厅射灯',
+      电视灯带: '电视光追灯带',
+      HomePod: '客厅音响',
+      'HomePod Mini': '客厅音响',
+    };
+    const normalizeTarget = (target) => legacyTargetMap[target] || target;
     const targetIds = Array.isArray(action?.targets)
       ? [...new Set(action.targets.map((target) => names.indexOf(normalizeTarget(target))))]
       : [];
-    const allowedOps = ['on', 'off', 'up', 'down', 'level'];
+    const allowedOps = ['on', 'off', 'up', 'down', 'level', 'cct', 'fan'];
     if (action?.kind === 'cancel') {
       return submit(text, queue, magic, { kind: 'cancel' });
     }
@@ -7022,7 +7347,7 @@ function machine() {
         return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回了未知的查询目标，未执行。' });
       return submit(text, queue, magic, { kind: 'query', ids: targetIds });
     }
-    if (action?.kind === 'ask' && ['light', 'curtain'].includes(action.device) && allowedOps.includes(action.op)) {
+    if (action?.kind === 'ask' && ['light', 'curtain'].includes(action.device) && ['on', 'off', 'up', 'down', 'level'].includes(action.op)) {
       if (action.op === 'level' && (!Number.isFinite(action.amount) || action.amount < 0 || action.amount > 100))
         return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回的亮度数值无效，未执行。' });
       return submit(text, queue, magic, { kind: 'ask', device: action.device, op: action.op, amount: action.amount });
@@ -7035,11 +7360,21 @@ function machine() {
       return submit(text, queue, magic, { kind: 'invalid', msg: '窗帘与灯具/家电需分条执行，未执行。' });
     if (hasCurtain && !['on', 'off'].includes(action.op))
       return submit(text, queue, magic, { kind: 'invalid', msg: '窗帘仅支持打开、关闭或查询，未执行。' });
-    if (targetIds.includes(11) && !['on', 'off'].includes(action.op))
+    if (targetIds.includes(speakerId) && !['on', 'off'].includes(action.op))
       return submit(text, queue, magic, { kind: 'invalid', msg: '音响只支持播放或暂停。' });
+    if (action.op === 'cct') {
+      if (!targetIds.every((id) => isFanLight(id)) || !Number.isFinite(action.amount) || action.amount < 2700 || action.amount > 6500)
+        return submit(text, queue, magic, { kind: 'invalid', msg: '色温仅支持客厅主灯与次卧主灯（2700K–6500K）。' });
+      return submit(text, queue, magic, { kind: 'set', ids: targetIds, op: 'cct', amount: Math.round(action.amount), resumed: !!s.ask });
+    }
+    if (action.op === 'fan') {
+      if (!targetIds.every((id) => isFanLight(id)) || !Number.isInteger(action.amount) || action.amount < 0 || action.amount > 3)
+        return submit(text, queue, magic, { kind: 'invalid', msg: '风扇仅支持客厅主灯与次卧主灯（0–3 档）。' });
+      return submit(text, queue, magic, { kind: 'set', ids: targetIds, op: 'fan', amount: action.amount, resumed: !!s.ask });
+    }
     if (action.op === 'level' && (!Number.isFinite(action.amount) || action.amount < 0 || action.amount > 100))
       return submit(text, queue, magic, { kind: 'invalid', msg: '模型返回的数值无效，未执行。' });
-    if (targetIds.includes(10) && action.op === 'level' && (action.amount < 16 || action.amount > 30))
+    if (targetIds.some((id) => isAc(id)) && action.op === 'level' && (action.amount < 16 || action.amount > 30))
       return submit(text, queue, magic, { kind: 'invalid', msg: '空调可设为 16 到 30°C。请换一个温度。' });
     return submit(text, queue, magic, { kind: 'set', ids: targetIds, op: action.op, amount: action.amount, resumed: !!s.ask });
   }
@@ -7250,7 +7585,7 @@ function runChecks() {
   const run = (m, text) => m.submit(text);
   const only = (m, ids, level) =>
     m.s.dev.every((v, i) => v === (ids.includes(i) ? level : defaults[i]));
-  section('逐灯调光', '十路照明从 0 到 100 的每档整数值，检查目标值和其他设备不变。');
+  section('逐灯调光', '十七路照明从 0 到 100 的每档整数值，检查目标值和其他设备不变。');
   for (const v of [
     0,
     100,
@@ -7263,22 +7598,30 @@ function runChecks() {
     }
   section('开关与分区', '检查开关、房间联动和独立回路的区别。');
   for (const [t, ids] of Object.entries({
-    客厅灯: [0, 6],
-    客餐厅灯: [0, 6],
-    主卧灯: [1, 7],
+    客厅灯: [0, 6, 16, 18],
+    客餐厅灯: [0, 6, 16, 18],
+    主卧灯: [1, 7, 12],
     卫生间灯: [4, 9],
-    儿童房灯: [2],
+    儿童房灯: [2, 13, 14],
     客厅吊灯: [6],
-    卧室灯: [1, 2, 7],
+    客厅主灯: [6],
+    卧室灯: [1, 2, 7, 12, 13, 14],
     客厅灯槽: [0],
     主卧吸顶灯: [7],
+    主卧射灯: [12],
     浴室镜前灯: [9],
+    镜底灯带: [9],
     洗手间筒灯: [4],
-    玄关灯: [8],
-    餐厅灯: [0],
+    玄关灯: [8, 15],
+    入户柜灯带: [15],
+    餐厅灯: [16],
+    廊厅灯: [17],
+    电视光追灯带: [18],
+    次卧门灯: [13],
+    次卧灯带: [14],
     阳台灯: [5],
     厨房灯: [3],
-    灯带: [0, 1],
+    灯带: [0, 1, 9, 14, 15, 18],
     全屋灯: lightIds,
     所有灯: lightIds,
     全部灯: lightIds,
@@ -7378,12 +7721,12 @@ function runChecks() {
       '不执行：' + t,
       (m) => m.submit(t).code === 'invalid' && !m.s.ask && same(m.s.dev, defaults),
     );
-  section('访客权限', '访客仅可操作客厅设备，混合授权的指令整体拒绝。');
+  section('访客权限', '访客仅可操作客餐厅设备，混合授权的指令整体拒绝。');
   for (const i of lightIds)
     check('访客调节' + Names[i], (m) => {
       m.role(1);
       const e = run(m, Names[i] + '调到27%');
-      return [0, 6].includes(i)
+      return [0, 6, 16, 18].includes(i)
         ? e.code === 'done' && only(m, [i], 27)
         : e.code === 'denied' && same(m.s.dev, defaults);
     });
@@ -7404,7 +7747,7 @@ function runChecks() {
       const e = m.submit(cmd);
       return (
         e.code === 'done' && same(e.before, prev) &&
-        same(m.s.dev, prev.map((v, i) => (i < 10 ? v || manual[i] : v))) &&
+        same(m.s.dev, prev.map((v, i) => (isLight(i) ? v || manual[i] : v))) &&
         same(e.after, m.s.dev) && same(m.s.curtains, curtains) && m.submit(cmd).code === 'same'
       );
     });
@@ -7422,7 +7765,7 @@ function runChecks() {
         same(e.before, prev) &&
         same(
           m.s.dev,
-          prev.map((v, i) => (i < 10 ? 0 : v)),
+          prev.map((v, i) => (isLight(i) ? 0 : v)),
         ) &&
         same(e.after, m.s.dev) &&
         same(m.s.curtains, curtains) &&
@@ -7454,12 +7797,27 @@ function runChecks() {
       );
     });
   }
-  section('空调与音乐', '模拟目标温度、播放和暂停，检查灯光不被影响。');
+  section('空调、风扇主灯与双 HomePod 音乐', '模拟双空调控温、风扇主灯冷暖色温与3档风速、双 HomePod Mini 播放和暂停。');
   for (let i = 16; i <= 30; i++)
     check(
-      `空调 ${i}°C`,
+      `客厅空调 ${i}°C`,
       (m) => run(m, '客厅空调调到' + i + '度').code === 'done' && only(m, [10], i),
     );
+  check('次卧中央空调 25°C → 关闭', (m) => {
+    if (run(m, '次卧空调调到25度').code !== 'done' || !only(m, [19], 25)) return false;
+    return run(m, '关闭次卧空调').code === 'done' && same(m.s.dev, defaults);
+  });
+  check('客厅主灯冷暖色温与3档风扇', (m) => {
+    if (run(m, '客厅主灯调成暖光').code !== 'done' || m.s.cct[6] !== 3000 || !m.s.dev[6]) return false;
+    if (run(m, '客厅主灯色温5800K').code !== 'done' || m.s.cct[6] !== 5800) return false;
+    if (run(m, '客厅主灯风扇调到2档').code !== 'done' || m.s.fan[6] !== 2) return false;
+    return run(m, '关闭客厅风扇').code === 'done' && m.s.fan[6] === 0;
+  });
+  check('次卧主灯冷暖色温与3档风扇', (m) => {
+    if (run(m, '次卧主灯调成冷白光').code !== 'done' || m.s.cct[2] !== 6000 || !m.s.dev[2]) return false;
+    if (run(m, '次卧主灯风扇开到3档').code !== 'done' || m.s.fan[2] !== 3) return false;
+    return run(m, '关闭次卧风扇').code === 'done' && m.s.fan[2] === 0;
+  });
   check('二十六度 → 凉一点', (m) => {
     run(m, '把空调调到二十六度');
     return run(m, '再凉一点').code === 'done' && only(m, [10], 25);
@@ -7489,9 +7847,9 @@ $$('[data-ico]').forEach((i) => (i.outerHTML = icon(i.dataset.ico)));
 let camera = null,
   values = [...defaults];
 $('#glows').innerHTML = '<i></i>'.repeat(10);
-function illuminate(dev) {
+function illuminate(dev, extras = null) {
   values = dev.slice();
-  camera?.lighting(values);
+  camera?.lighting(values, extras);
 }
 function useStill() {
   $('#staticNote').hidden = false;
@@ -7616,8 +7974,14 @@ function music(on) {
       76, 0, 79, 0, 74, 72, 0, 0, 71, 0, 72, 76, 0, 0, 67, 0, 69, 0, 72, 0, 76, 74, 72, 0, 67, 0, 74,
       0, 71, 0, 69, 0,
     ];
-  const note = (n, v, d, lag = 0) => {
+  const note = (n, v, d, lag = 0, pan = 0) => {
     const t = ac.currentTime + lag;
+    const out = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    if (out) {
+      out.pan.value = pan;
+      out.connect(bus);
+    }
+    const dest = out || bus;
     for (const [mult, amp] of [
       [1, 1],
       [2, 0.137],
@@ -7630,7 +7994,7 @@ function music(on) {
       g.gain.exponentialRampToValueAtTime(v * amp, t + 0.026);
       g.gain.exponentialRampToValueAtTime(0.00001, t + d / Math.sqrt(mult));
       o.connect(g);
-      g.connect(bus);
+      g.connect(dest);
       o.start(t);
       o.stop(t + d + 0.02);
     }
@@ -7638,11 +8002,11 @@ function music(on) {
   const tick = () => {
     const chord = chords[Math.floor(beat / 8)];
     if (beat % 8 === 0) {
-      chord.forEach((n, j) => note(n, 0.073, 4.6, 0.043 * j));
-      note(chord[0] - 12, 0.088, 3.65);
+      chord.forEach((n, j) => note(n, 0.073, 4.6, 0.043 * j, j % 2 ? 0.34 : -0.34));
+      note(chord[0] - 12, 0.088, 3.65, 0, 0);
     }
-    if (beat % 8 === 4) note(chord[2], 0.049, 2.2);
-    if (melody[beat]) note(melody[beat], 0.068, 2.48);
+    if (beat % 8 === 4) note(chord[2], 0.049, 2.2, 0, -0.25);
+    if (melody[beat]) note(melody[beat], 0.068, 2.48, 0, (beat % 4 < 2 ? 0.28 : -0.28));
     beat = (beat + 1) % 32;
   };
   beat = 0;
@@ -12264,13 +12628,14 @@ function createHumanNav(model) {
   }
   // Opposite faces of the return at the balcony arch; the actor faces
   // obliquely so the pressing hand clears the TV stand / hanging clothes.
-  panel([0, 6], gate(arch, 7.11, 2.10), -.91, 7.51, 1.774, north);
+  panel([0, 6, 16, 18], gate(arch, 7.11, 2.10), -.606, 7.58, 1.774, north);
   panel([5], gate(balcony, 6.98, 1.35), .75, 7.47, 1.626, south);
-  panel([1, 7], gate(main, 3.84, 4.55), south, 3.69, 5.026);
-  panel([2], mom, south, 3.18, 6.176);
+  panel([1, 7, 12], gate(main, 3.84, 4.55), south, 3.69, 5.026);
+  panel([2, 13, 14], mom, south, 3.18, 6.176);
   panel([3], gate(kitchen, 5.21, 9.86), south, 5.10, 10.326);
   panel([4, 9], gate(bath, 3.78, 6.82), north, 3.90, 6.324);
-  panel([8], gate(foyer, 7.04, 9.91), west, 6.574, 10.01);
+  panel([8, 15], gate(foyer, 7.04, 9.91), west, 6.574, 10.01);
+  panel([17], gate(hall, 3.86, 5.72), south, 3.86, 6.176);
 
   // Curtain targets are static track references; the moving rod tip is driven
   // by the curtain fraction. Reach over the beds, never walk through them.
@@ -15715,17 +16080,17 @@ function createResidentLife(nav, kitty, drapes, ui, getQueue, random = Math.rand
     }
     s.room = nav.room(s.x, s.y);
     const circuits = {
-      主卧: [1, 7],
-      次卧: [2],
+      主卧: [1, 7, 12],
+      次卧: [2, 13, 14],
       阳台: [5],
-      过道: [8, 0],
+      过道: [17, 0],
       厨房: [3],
       卫生间: [4, 9],
-      玄关: [8],
-      餐区: [0],
-    }[s.room] || [0, 6];
+      玄关: [8, 15],
+      餐区: [0, 16],
+    }[s.room] || [0, 6, 18];
     const sun = day * (1 - 0.76 * fold[s.room === '主卧' ? 1 : s.room === '次卧' ? 2 : 0]);
-    const power = 0.205 + 0.58 * sun + (0.49 * Math.max(...circuits.map((i) => lamps[i]))) / 100;
+    const power = 0.205 + 0.58 * sun + (0.49 * Math.max(...circuits.map((i) => lamps[i] || 0))) / 100;
     s.light += (min(1, power) - s.light) * (1 - Math.exp(-dt * 10));
     energy = sat(energy + dt * (sleep(s.action) ? 0.008 : -0.0016));
     hunger = sat(hunger + dt * (s.action === 'eat' ? -0.012 : 0.0017));
@@ -16120,7 +16485,7 @@ function createResidentProps(gl, stations) {
     gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
   }
   gl.bindVertexArray(null);
-  let bytes = new Float32Array(20000),
+  let bytes = new Float32Array(56000),
     n = 0;
   const { sin, cos } = Math,
     add = (a, b, f = 1) => a.map((v, i) => v + b[i] * f);
@@ -16168,7 +16533,7 @@ function createResidentProps(gl, stations) {
       }
       const dim = Math.min(
         1,
-        0.36 + 0.45 * day + (0.28 * Math.max(...ids.map((i) => lamps[i]))) / 100,
+        0.36 + 0.45 * day + (0.28 * Math.max(...ids.map((i) => lamps[i] || 0))) / 100,
       );
       const m = ids.length;
       panel(0, 0, 0.039 * m + 0.014, 0.063, -0.021, 0.027, [0.68, 0.64, 0.57], dim);
@@ -16597,6 +16962,486 @@ function createFestivalDecor(gl) {
   return { setTheme, draw, context, get theme() { return activeTheme; } };
 }
 
+// Procedural WebGL 2 3D smart-home fixtures:
+// - Dual identical 3D Fan Ceiling Lights (Living Room + Guest Bedroom) with live 2700K-6500K CCT & 3-speed spinning blades
+// - Recessed ceiling spotlights (Master bedhead/foot, Bathroom 3-point, Guest entry, Entryway, Dining, Hallway)
+// - Architectural LED strips (Living-Dining perimeter, Master headboard, Guest wardrobe under-AC, Entryway white cabinet, Bathroom under-mirror)
+// - Guest Bedroom central AC linear grille above wardrobe strip
+// - 4-sided TV Content-Synced Ambilight LED strip
+// - Dual White HomePod Mini speakers flanking both sides of the living room sofa
+
+function cctToRgb(kelvin) {
+  const k = Math.max(2700, Math.min(6500, Number(kelvin) || 4000));
+  if (k <= 4200) {
+    const t = (k - 2700) / 1500;
+    return [1.0, 0.75 + 0.21 * t, 0.45 + 0.42 * t];
+  }
+  const t = (k - 4200) / 2300;
+  return [1.0 - 0.16 * t, 0.96 - 0.02 * t, 0.87 + 0.13 * t];
+}
+
+// Shared multi-scene color palette for dynamic TV content & 4-edge Ambilight ray-sync.
+function tvAmbienceColors(timeSec) {
+  const scenes = [
+    // 0: Golden Sunset Ocean
+    {
+      top: [0.24, 0.44, 0.90],
+      bottom: [1.0, 0.64, 0.30],
+      left: [0.98, 0.46, 0.28],
+      right: [1.0, 0.80, 0.38],
+    },
+    // 1: Northern Aurora
+    {
+      top: [0.16, 0.94, 0.66],
+      bottom: [0.18, 0.44, 0.98],
+      left: [0.20, 0.90, 0.84],
+      right: [0.60, 0.34, 0.98],
+    },
+    // 2: Cyberpunk Neon
+    {
+      top: [0.98, 0.24, 0.72],
+      bottom: [0.14, 0.86, 0.98],
+      left: [1.0, 0.32, 0.60],
+      right: [0.54, 0.30, 1.0],
+    },
+    // 3: Warm Autumn Forest
+    {
+      top: [1.0, 0.76, 0.24],
+      bottom: [0.94, 0.34, 0.16],
+      left: [0.96, 0.42, 0.18],
+      right: [1.0, 0.84, 0.36],
+    },
+    // 4: Deep Coral Reef
+    {
+      top: [0.14, 0.78, 0.96],
+      bottom: [0.18, 0.34, 0.94],
+      left: [0.22, 0.88, 0.78],
+      right: [0.98, 0.44, 0.56],
+    },
+  ];
+  const cycle = (Math.max(0, timeSec) * 0.115) % scenes.length;
+  const i0 = Math.floor(cycle);
+  const i1 = (i0 + 1) % scenes.length;
+  const raw = cycle - i0;
+  // Hold each theme clearly, then smoothly morph over the last 35% of each interval.
+  const f = raw < 0.65 ? 0 : (raw - 0.65) / 0.35;
+  const s = f * f * (3 - 2 * f);
+  const blend = (a, b, w) => [
+    Math.min(1, Math.max(0.05, a[0] + (b[0] - a[0]) * s + w[0])),
+    Math.min(1, Math.max(0.05, a[1] + (b[1] - a[1]) * s + w[1])),
+    Math.min(1, Math.max(0.05, a[2] + (b[2] - a[2]) * s + w[2])),
+  ];
+  const p = Math.sin(timeSec * 1.7) * 0.05;
+  const q = Math.cos(timeSec * 1.3) * 0.05;
+  const A = scenes[i0],
+    B = scenes[i1];
+  return {
+    top: blend(A.top, B.top, [p, -q * 0.5, q]),
+    bottom: blend(A.bottom, B.bottom, [-p * 0.5, q, -p]),
+    left: blend(A.left, B.left, [q, p * 0.6, -q]),
+    right: blend(A.right, B.right, [-q, -p * 0.5, p]),
+  };
+}
+
+function createSmartFixtures(gl) {
+  let program, vao, vb, u;
+  const { sin, cos, PI } = Math;
+  const tau = PI * 2;
+  const fanAngles = { 2: 0.4, 6: 0.9 };
+  let lastTime = 0;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, '#version 300 es\nprecision highp float;\n' + src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(program, sh);
+    gl.deleteShader(sh);
+  }
+
+  function initGl() {
+    program = gl.createProgram();
+    compile(
+      gl.VERTEX_SHADER,
+      `layout(location=0) in vec3 p;
+      layout(location=1) in vec3 color;
+      layout(location=2) in float emissive;
+      uniform vec3 origin,eyeV,rightV,upV;
+      uniform vec2 shift;
+      uniform float mirror;
+      uniform bool indoors;
+      out vec3 c;
+      out float glow;
+      void main(){
+        c=color;
+        glow=emissive;
+        vec3 q=p;
+        if(mirror==-1.)q.z=-q.z;
+        if(mirror==-2.)q.y=15.8644-q.y;
+        if(mirror==-3.)q.x=15.72374-q.x;
+        q-=origin;
+        float d=-dot(q,eyeV);
+        gl_Position=indoors
+          ? vec4(dot(q,rightV),dot(q,upV),1.005*d-.086,d)
+          : vec4(dot(q,rightV)+shift.x,dot(q,upV)+shift.y,2.*(4.-p.z)/5.-1.,1.);
+      }`,
+    );
+    compile(
+      gl.FRAGMENT_SHADER,
+      `in vec3 c;
+      in float glow;
+      uniform float lightLevel;
+      out vec4 outColor;
+      void main(){
+        float shade=glow>.05 ? mix(mix(.42,1.,lightLevel),1.24,clamp(glow,0.,1.)) : mix(.48,1.02,lightLevel);
+        outColor=vec4(min(vec3(1.22),c*shade),1.);
+      }`,
+    );
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    u = Object.fromEntries(
+      ['origin', 'eyeV', 'rightV', 'upV', 'shift', 'indoors', 'mirror', 'lightLevel'].map((k) => [
+        k,
+        gl.getUniformLocation(program, k),
+      ]),
+    );
+    vao = gl.createVertexArray();
+    vb = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+    gl.bindVertexArray(null);
+  }
+  initGl();
+
+  // Reusable dynamic vertex array (resized if needed)
+  let cap = 28000 * 7;
+  let buf = new Float32Array(cap);
+  let ptr = 0;
+
+  function ensure(extraFloats) {
+    if (ptr + extraFloats <= cap) return;
+    while (ptr + extraFloats > cap) cap *= 2;
+    const next = new Float32Array(cap);
+    next.set(buf.subarray(0, ptr));
+    buf = next;
+  }
+
+  function pushV(p, col, em = 0, shade = 1) {
+    buf[ptr++] = p[0];
+    buf[ptr++] = p[1];
+    buf[ptr++] = p[2];
+    buf[ptr++] = col[0] * shade;
+    buf[ptr++] = col[1] * shade;
+    buf[ptr++] = col[2] * shade;
+    buf[ptr++] = em;
+  }
+  function tri(a, b, c, col, em = 0, shade = 1) {
+    ensure(21);
+    pushV(a, col, em, shade);
+    pushV(b, col, em, shade);
+    pushV(c, col, em, shade);
+  }
+  function quad(a, b, c, d, col, em = 0, shade = 1) {
+    tri(a, b, c, col, em, shade);
+    tri(a, c, d, col, em, shade);
+  }
+  function box(cx, cy, cz, sx, sy, sz, col, em = 0) {
+    const x0 = cx - sx,
+      x1 = cx + sx,
+      y0 = cy - sy,
+      y1 = cy + sy,
+      z0 = cz - sz,
+      z1 = cz + sz;
+    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col, em, 1.06);
+    quad([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], col, em, 0.72);
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col, em, 0.88);
+    quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], col, em, 0.82);
+    quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], col, em, 0.78);
+    quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], col, em, 0.94);
+  }
+  function cyl(cx, cy, z0, r0, z1, r1, col, em = 0, segs = 16, capBottom = false, capTop = false) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (tau * i) / segs,
+        a1 = (tau * (i + 1)) / segs;
+      const sh = 0.78 + 0.24 * cos(a0 + 0.5);
+      const p0 = [cx + r0 * cos(a0), cy + r0 * sin(a0), z0];
+      const p1 = [cx + r0 * cos(a1), cy + r0 * sin(a1), z0];
+      const p2 = [cx + r1 * cos(a1), cy + r1 * sin(a1), z1];
+      const p3 = [cx + r1 * cos(a0), cy + r1 * sin(a0), z1];
+      quad(p0, p1, p2, p3, col, em, sh);
+      if (capBottom) tri([cx, cy, z0], p1, p0, col, em, 0.86);
+      if (capTop) tri([cx, cy, z1], p3, p2, col, em, 1.04);
+    }
+  }
+  function sphere(cx, cy, cz, rx, ry, rz, col, em = 0, segs = 16, rings = 10) {
+    for (let j = 0; j < rings; j++) {
+      const b0 = -PI / 2 + (PI * j) / rings;
+      const b1 = -PI / 2 + (PI * (j + 1)) / rings;
+      const sh = 0.74 + 0.30 * (0.5 + 0.5 * sin((b0 + b1) * 0.5));
+      for (let i = 0; i < segs; i++) {
+        const a0 = (tau * i) / segs,
+          a1 = (tau * (i + 1)) / segs;
+        const pt = (a, b) => [cx + rx * cos(b) * cos(a), cy + ry * cos(b) * sin(a), cz + rz * sin(b)];
+        quad(pt(a0, b0), pt(a1, b0), pt(a1, b1), pt(a0, b1), col, em, sh);
+      }
+    }
+  }
+
+  function spotlight(x, y, z, level, tint = [1.0, 0.90, 0.72]) {
+    const p = Math.max(0, Math.min(1, level / 100));
+    // Dark recessed trim ring
+    cyl(x, y, z - 0.018, 0.056, z + 0.008, 0.056, [0.22, 0.22, 0.25], 0, 12, false, false);
+    // Optical inner diffuser lens
+    const lensCol = p > 0 ? [tint[0] * (0.35 + 0.65 * p), tint[1] * (0.35 + 0.65 * p), tint[2] * (0.35 + 0.65 * p)] : [0.46, 0.45, 0.43];
+    cyl(x, y, z - 0.02, 0.04, z - 0.014, 0.04, lensCol, p > 0 ? 0.3 + 0.7 * p : 0, 12, true, false);
+  }
+
+  function fanCeilingLight(cx, cy, z, level, cct, fanGear, spinAngle) {
+    const p = Math.max(0, Math.min(1, level / 100));
+    const tint = cctToRgb(cct);
+    const frameCol = [0.95, 0.94, 0.92];
+    const litCol = p > 0 ? [tint[0] * (0.45 + 0.55 * p), tint[1] * (0.45 + 0.55 * p), tint[2] * (0.45 + 0.55 * p)] : [0.84, 0.83, 0.81];
+    const em = p > 0 ? 0.40 + 0.60 * p : 0;
+    // Open glowing LED halo ring (hollow center so the 4 spinning fan blades are clearly visible from BOTH overview and indoors!)
+    const segs = 24,
+      rOuter = 0.305,
+      rInner = 0.245,
+      zBot = z + 0.012,
+      zTop = z + 0.068;
+    for (let i = 0; i < segs; i++) {
+      const a0 = (tau * i) / segs,
+        a1 = (tau * (i + 1)) / segs;
+      const c0 = cos(a0), s0 = sin(a0), c1 = cos(a1), s1 = sin(a1);
+      const o0b = [cx + rOuter * c0, cy + rOuter * s0, zBot];
+      const o1b = [cx + rOuter * c1, cy + rOuter * s1, zBot];
+      const o0t = [cx + rOuter * c0, cy + rOuter * s0, zTop];
+      const o1t = [cx + rOuter * c1, cy + rOuter * s1, zTop];
+      const i0b = [cx + rInner * c0, cy + rInner * s0, zBot];
+      const i1b = [cx + rInner * c1, cy + rInner * s1, zBot];
+      const i0t = [cx + rInner * c0, cy + rInner * s0, zTop];
+      const i1t = [cx + rInner * c1, cy + rInner * s1, zTop];
+      // Outer white ring wall + glowing top/bottom/inner diffuser faces
+      quad(o0b, o1b, o1t, o0t, frameCol, 0, 0.92 + 0.1 * c0);
+      quad(i0b, i1b, o1b, o0b, litCol, em, 1.0);
+      quad(o0t, o1t, i1t, i0t, litCol, em * 0.85, 1.04);
+      quad(i0t, i1t, i1b, i0b, litCol, em * 0.9, 0.96);
+    }
+    // Central sleek white motor hub
+    cyl(cx, cy, z + 0.008, 0.072, z + 0.062, 0.078, [0.94, 0.94, 0.93], 0, 16, true, true);
+    // Fan gear status LED ring on hub when spinning
+    if (fanGear > 0) {
+      const fanDot = fanGear === 3 ? [0.38, 0.88, 1.0] : fanGear === 2 ? [0.52, 0.95, 0.82] : [0.76, 0.96, 0.86];
+      cyl(cx, cy, z + 0.002, 0.028, z + 0.066, 0.028, fanDot, 0.95, 12, true, true);
+    }
+    // 4 sleek curved fan blades visible right inside the open luminous ring
+    const bladeCol = fanGear > 0 ? [0.84, 0.90, 0.98] : [0.82, 0.81, 0.79];
+    const bz = z + 0.036;
+    for (let k = 0; k < 4; k++) {
+      const a = spinAngle + (k * PI) / 2;
+      const ca = cos(a),
+        sa = sin(a);
+      const tx = -sa,
+        ty = ca;
+      const rIn = 0.070,
+        rOut = 0.236;
+      const wIn = 0.026,
+        wOut = 0.052;
+      const p0 = [cx + ca * rIn - tx * wIn, cy + sa * rIn - ty * wIn, bz - 0.005];
+      const p1 = [cx + ca * rIn + tx * wIn, cy + sa * rIn + ty * wIn, bz + 0.005];
+      const p2 = [cx + ca * rOut + tx * wOut, cy + sa * rOut + ty * wOut, bz + 0.007];
+      const p3 = [cx + ca * rOut - tx * wOut, cy + sa * rOut - ty * wOut, bz - 0.007];
+      quad(p0, p1, p2, p3, bladeCol, fanGear > 0 ? 0.22 : 0, 1.0);
+    }
+  }
+
+  function homePodMini(x, y, z, playing, timeSec, phaseOffset = 0) {
+    // Base silicone foot
+    cyl(x, y, z, 0.042, z + 0.008, 0.044, [0.78, 0.78, 0.80], 0, 14, true, false);
+    // Iconic white acoustic-mesh oblate sphere
+    sphere(x, y, z + 0.052, 0.060, 0.060, 0.050, [0.98, 0.98, 0.99], 0.08, 16, 10);
+    // Slightly flat frosted touch top surface with animated glowing ring when playing
+    const pulse = 0.5 + 0.5 * sin(timeSec * 3.4 + phaseOffset);
+    const topCol = playing
+      ? [0.72 + 0.26 * pulse, 0.64 + 0.26 * cos(timeSec * 2.5 + phaseOffset), 1.0]
+      : [0.91, 0.92, 0.95];
+    cyl(x, y, z + 0.096, 0.034, z + 0.103, 0.032, topCol, playing ? 1.0 : 0.06, 14, false, true);
+    if (playing) {
+      cyl(x, y, z + 0.102, 0.042, z + 0.105, 0.040, [0.88, 0.78, 1.0], 0.92, 14, false, true);
+    }
+  }
+
+  function buildFrame(dev, cct, fan, showCeilings, indoors, tvActive, timeSec) {
+    ptr = 0;
+    const dt = lastTime ? Math.min(0.08, Math.max(0, timeSec - lastTime)) : 0.016;
+    lastTime = timeSec;
+    const gearSpeeds = [0, 3.8, 7.4, 11.8];
+    for (const id of [2, 6]) {
+      const g = fan?.[id] || 0;
+      if (g > 0) fanAngles[id] = (fanAngles[id] + dt * gearSpeeds[g]) % tau;
+    }
+
+    // 1. Ceiling fixtures
+    // Dual identical 3D Fan Ceiling Lights are shown in both indoors and overview (when ceilings toggle is on).
+    if (showCeilings) {
+      fanCeilingLight(6.452, 3.176, 2.52, dev[6] || 0, cct?.[6] ?? 4000, fan?.[6] || 0, fanAngles[6]);
+      fanCeilingLight(1.318, 6.52, 2.52, dev[2] || 0, cct?.[2] ?? 4000, fan?.[2] || 0, fanAngles[2]);
+    }
+    // Recessed ceiling spotlights & ceiling perimeter coves sit in the real ceiling slab:
+    // render their 3D housings in indoor views so they never float in midair above cutaway overview walls
+    // (their real-time room illumination in the main fragment shader still lights every room in overview!).
+    if (indoors) {
+      // Master Bedroom: bedhead top LED strip + 4 bedhead/bedfoot recessed spotlights
+      const mStrip = (dev[1] || 0) / 100;
+      box(2.10, 3.12, 2.64, 0.025, 1.48, 0.016, mStrip > 0 ? [1.0, 0.89, 0.72] : [0.58, 0.56, 0.52], mStrip > 0 ? 0.35 + 0.65 * mStrip : 0);
+      const mSpot = dev[12] || 0;
+      spotlight(2.35, 2.55, 2.75, mSpot);
+      spotlight(2.35, 3.70, 2.75, mSpot);
+      spotlight(4.15, 2.55, 2.75, mSpot);
+      spotlight(4.15, 3.70, 2.75, mSpot);
+
+      // Bathroom: 3-point ceiling recessed spotlights (shower, toilet, vanity)
+      const bSpot = dev[4] || 0;
+      spotlight(3.18, 7.52, 2.75, bSpot, [0.96, 0.96, 1.0]);
+      spotlight(3.18, 6.68, 2.75, bSpot, [0.96, 0.96, 1.0]);
+      spotlight(4.38, 7.45, 2.75, bSpot, [0.96, 0.96, 1.0]);
+
+      // Guest Bedroom: entry door spotlight
+      spotlight(3.16, 5.66, 2.75, dev[13] || 0);
+
+      // Entryway: top spotlight
+      spotlight(7.164, 9.353, 2.75, dev[8] || 0);
+
+      // Living & Dining: perimeter wrap-around ceiling LED strip + dedicated dining spotlight
+      const ldStrip = (dev[0] || 0) / 100;
+      const ldCol = ldStrip > 0 ? [1.0, 0.91, 0.74] : [0.56, 0.55, 0.52];
+      const ldEm = ldStrip > 0 ? 0.35 + 0.65 * ldStrip : 0;
+      box(5.12, 4.90, 2.71, 0.018, 3.06, 0.014, ldCol, ldEm);
+      box(7.98, 4.90, 2.71, 0.018, 3.06, 0.014, ldCol, ldEm);
+      box(6.55, 1.84, 2.71, 1.44, 0.018, 0.014, ldCol, ldEm);
+      box(6.55, 7.96, 2.71, 1.44, 0.018, 0.014, ldCol, ldEm);
+      spotlight(5.92, 7.22, 2.75, dev[16] || 0);
+
+      // Hallway (between Master, Guest & Bathroom): center ceiling spotlight
+      spotlight(4.32, 5.675, 2.75, dev[17] || 0);
+    }
+
+    // 2. Wall / Cabinet / Furniture fixtures (solidly mounted — visible in BOTH overview & indoors!)
+    // Guest Bedroom wardrobe-top LED strip + central AC linear vent directly above it (flush on wardrobe bulkhead x=2.05)
+    const gStrip = (dev[14] || 0) / 100;
+    box(2.045, 7.13, 2.38, 0.018, 0.75, 0.016, gStrip > 0 ? [1.0, 0.89, 0.70] : [0.56, 0.54, 0.50], gStrip > 0 ? 0.35 + 0.65 * gStrip : 0);
+    box(2.05, 7.12, 2.55, 0.026, 0.60, 0.064, [0.16, 0.17, 0.20], 0);
+    box(2.034, 7.12, 2.55, 0.008, 0.54, 0.034, [0.08, 0.09, 0.11], 0);
+    if (dev[19] > 0) {
+      box(2.026, 7.12, 2.585, 0.006, 0.40, 0.008, [0.46, 0.86, 1.0], 0.92);
+    }
+    // Bathroom under-mirror LED strip (镜底灯带)
+    const mirrorStrip = (dev[9] || 0) / 100;
+    box(
+      4.39,
+      7.905,
+      1.11,
+      0.45,
+      0.016,
+      0.014,
+      mirrorStrip > 0 ? [0.98, 0.95, 0.88] : [0.58, 0.58, 0.56],
+      mirrorStrip > 0 ? 0.38 + 0.62 * mirrorStrip : 0,
+    );
+
+    // Entryway white cabinet horizontal LED strip (入户柜灯带)
+    const cabStrip = (dev[15] || 0) / 100;
+    box(
+      7.65,
+      9.20,
+      1.495,
+      0.02,
+      0.95,
+      0.014,
+      cabStrip > 0 ? [1.0, 0.87, 0.64] : [0.60, 0.59, 0.56],
+      cabStrip > 0 ? 0.35 + 0.65 * cabStrip : 0,
+    );
+
+    // TV Content-Synced Ambilight 4-sided LED strip (电视光追灯带)
+    const tvStrip = (dev[18] || 0) / 100;
+    const tvCols = tvAmbienceColors(timeSec);
+    const ambOn = tvStrip > 0 ? tvStrip : tvActive > 0.05 ? 0 : 0;
+    const segsH = 6,
+      segsV = 4;
+    const yMin = 2.47,
+      yMax = 4.47,
+      zMin = 0.71,
+      zMax = 1.98,
+      tvX = 7.965;
+    const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    // Top & Bottom horizontal LED strips
+    for (let i = 0; i < segsH; i++) {
+      const t = (i + 0.5) / segsH;
+      const cy = yMin + (yMax - yMin) * t;
+      const hy = (yMax - yMin) / (segsH * 2) - 0.004;
+      const topC = ambOn > 0 ? mix3(mix3(tvCols.left, tvCols.top, 0.6), mix3(tvCols.top, tvCols.right, 0.4), t) : [0.22, 0.22, 0.25];
+      const botC = ambOn > 0 ? mix3(mix3(tvCols.left, tvCols.bottom, 0.6), mix3(tvCols.bottom, tvCols.right, 0.4), t) : [0.22, 0.22, 0.25];
+      box(tvX, cy, zMax + 0.016, 0.016, hy, 0.015, topC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
+      box(tvX, cy, zMin - 0.016, 0.016, hy, 0.015, botC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
+    }
+    // Left (north, yMin) & Right (south, yMax) vertical LED strips
+    for (let i = 0; i < segsV; i++) {
+      const t = (i + 0.5) / segsV;
+      const cz = zMin + (zMax - zMin) * t;
+      const hz = (zMax - zMin) / (segsV * 2) - 0.004;
+      const leftC = ambOn > 0 ? mix3(tvCols.bottom, tvCols.top, t * 0.5 + 0.25).map((v, k) => v * 0.5 + tvCols.left[k] * 0.5) : [0.22, 0.22, 0.25];
+      const rightC = ambOn > 0 ? mix3(tvCols.bottom, tvCols.top, t * 0.5 + 0.25).map((v, k) => v * 0.5 + tvCols.right[k] * 0.5) : [0.22, 0.22, 0.25];
+      box(tvX, yMin - 0.016, cz, 0.016, 0.015, hz, leftC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
+      box(tvX, yMax + 0.016, cz, 0.016, 0.015, hz, rightC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
+    }
+
+    // Dual White HomePod Mini speakers flanking both sides of the living room sofa
+    const musicOn = !!(dev[11] || 0);
+    // North-side minimalist matching pedestal table (matches south side table height z = 0.595)
+    cyl(5.44, 1.73, 0.005, 0.14, 0.025, 0.14, [0.88, 0.86, 0.82], 0, 14, true, true);
+    cyl(5.44, 1.73, 0.025, 0.022, 0.568, 0.022, [0.86, 0.84, 0.80], 0, 10, false, false);
+    cyl(5.44, 1.73, 0.568, 0.165, 0.595, 0.165, [0.95, 0.94, 0.91], 0, 16, true, true);
+    // HomePod Mini #1 (North side of sofa) & HomePod Mini #2 (South side table)
+    homePodMini(5.44, 1.73, 0.595, musicOn, timeSec, 0);
+    homePodMini(5.84, 4.78, 0.595, musicOn, timeSec, 1.6);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, ptr), gl.DYNAMIC_DRAW);
+  }
+
+  function draw(optics, mode, houseProgram, state) {
+    const showCeilings = optics.inside || state.ceilings;
+    buildFrame(state.dev, state.cct, state.fan, showCeilings, optics.inside, state.tvActive, state.timeSec);
+    if (!ptr) return;
+    gl.useProgram(program);
+    gl.bindVertexArray(vao);
+    gl.disable(gl.CULL_FACE);
+    gl.depthRange(0, 1);
+    gl.uniform3fv(u.origin, optics.origin);
+    gl.uniform3fv(u.eyeV, optics.eye);
+    gl.uniform3fv(u.rightV, optics.right);
+    gl.uniform3fv(u.upV, optics.up);
+    gl.uniform2fv(u.shift, optics.shift);
+    gl.uniform1i(u.indoors, optics.inside);
+    gl.uniform1f(u.mirror, mode);
+    gl.uniform1f(u.lightLevel, state.lightLevel);
+    gl.drawArrays(gl.TRIANGLES, 0, ptr / 7);
+    gl.enable(gl.CULL_FACE);
+    gl.bindVertexArray(null);
+    gl.useProgram(houseProgram);
+  }
+
+  function context() {
+    initGl();
+  }
+
+  return { draw, context };
+}
+
 // Two leaves per exterior window, in camera API order. Distances in metres.
 // Match curtainTrack in scene.h. Hem datums clear the stone lips at
 // .1295 / .4915 / .5865, including the ripples along the bottom edge.
@@ -16899,6 +17744,7 @@ const orbitReady = (async function () {
     uniform vec3 rightV,upV,eyeV,origin;
     uniform vec2 shift; uniform vec4 furniture;
     uniform float power[11],sectionZ[7],heightLimit,mirror;
+    uniform vec3 fanTint[2];
     uniform bool indoors;
     out vec3 c,p; flat out int mat;
     ${curtainVertex}
@@ -16952,7 +17798,7 @@ const orbitReady = (async function () {
       if(cloth)return;
       if(mat>=13){c=vec3(0.);return;}
       c=linearize(ambient)*power[0]*daylight(p);
-      ${Array.from({ length: 10 }, (_, i) => `c+=linearize(light${i})*power[${i + 1}];`).join('\n')}
+      ${Array.from({ length: 10 }, (_, i) => `c+=linearize(light${i})*power[${i + 1}]${i === 2 ? '*fanTint[0]' : i === 6 ? '*fanTint[1]' : ''};`).join('\n')}
       c*=6.25;
     }`,
     );
@@ -16961,7 +17807,7 @@ const orbitReady = (async function () {
       `#version 300 es
     precision highp float;
     in vec3 c,p;flat in int mat;uniform vec3 origin,eyeV;
-    uniform vec4 activity;uniform float alpha,mirror,power[11];uniform bool indoors;uniform vec3 atmosphere;
+    uniform vec4 activity;uniform float alpha,mirror,power[11],extraPower[7];uniform bool indoors;uniform vec3 atmosphere,tvEdge[4];
     uniform sampler2D reflected,wallReflection;uniform float wallMode;uniform vec2 frameSize;
     out vec4 outColor;
     float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -17021,6 +17867,53 @@ const orbitReady = (async function () {
        float rim=min(min(p.x-5.,8.1-p.x),min(p.y-1.7,8.1-p.y));
        col=col*.365+vec3(1.,.91,.755)*power[1]*3.64*exp(-abs(rim-.4)*6.4);
       }
+      // Dynamic real-time illumination for added circuits (room-masked to prevent light bleed through walls).
+      if(extraPower[0]>.001 && p.x>1.84&&p.x<5.01&&p.y>1.09&&p.y<5.11){
+        float s0=0.;
+        vec2 m0=vec2(2.35,2.55),m1=vec2(2.35,3.70),m2=vec2(4.15,2.55),m3=vec2(4.15,3.70);
+        float dz=max(.15,2.74-p.z);
+        s0+=exp(-dot(p.xy-m0,p.xy-m0)*1.35)/(1.+.35*dz*dz);
+        s0+=exp(-dot(p.xy-m1,p.xy-m1)*1.35)/(1.+.35*dz*dz);
+        s0+=exp(-dot(p.xy-m2,p.xy-m2)*1.35)/(1.+.35*dz*dz);
+        s0+=exp(-dot(p.xy-m3,p.xy-m3)*1.35)/(1.+.35*dz*dz);
+        col+=vec3(1.,.86,.64)*extraPower[0]*s0*(.34+.26*max(0.,N.z));
+      }
+      if(extraPower[1]>.001 && p.x<3.66&&p.y>4.34&&p.y<8.11){
+        float dz=max(.15,2.74-p.z);
+        float d2=dot(p.xy-vec2(3.16,5.66),p.xy-vec2(3.16,5.66));
+        col+=vec3(1.,.88,.68)*extraPower[1]*exp(-d2*1.4)/(1.+.32*dz*dz)*(.46+.30*max(0.,N.z));
+      }
+      if(extraPower[2]>.001 && p.x<2.70&&p.y>5.80&&p.y<8.11){
+        vec3 near=vec3(2.04,clamp(p.y,6.38,7.88),2.45);
+        float d2=dot(p-near,p-near);
+        col+=vec3(1.,.87,.64)*extraPower[2]*exp(-d2*1.65)*.58;
+      }
+      if(extraPower[3]>.001 && p.x>6.46&&p.y>8.02){
+        vec3 near=vec3(7.66,clamp(p.y,8.24,10.16),1.495);
+        float d2=dot(p-near,p-near);
+        col+=vec3(1.,.85,.58)*extraPower[3]*exp(-d2*2.2)*.72;
+      }
+      if(extraPower[4]>.001 && p.x>4.98&&p.y>4.70&&p.y<8.12){
+        float dz=max(.15,2.74-p.z);
+        float d2=dot(p.xy-vec2(5.92,7.22),p.xy-vec2(5.92,7.22));
+        col+=vec3(1.,.87,.64)*extraPower[4]*exp(-d2*1.15)/(1.+.30*dz*dz)*(.50+.34*max(0.,N.z));
+      }
+      if(extraPower[5]>.001 && p.x>3.52&&p.x<5.14&&p.y>4.92&&p.y<6.38){
+        float dz=max(.15,2.74-p.z);
+        float d2=dot(p.xy-vec2(4.32,5.675),p.xy-vec2(4.32,5.675));
+        col+=vec3(1.,.90,.72)*extraPower[5]*exp(-d2*1.35)/(1.+.28*dz*dz)*(.56+.32*max(0.,N.z));
+      }
+      if(extraPower[6]>.001 && p.x>5.40&&p.y>1.72&&p.y<5.12){
+        vec2 rel=p.yz-vec2(3.47,1.345);
+        vec2 q=abs(rel)-vec2(.98,.61);
+        float edgeD=length(max(q,0.));
+        float wy=clamp(rel.x/1.05*.5+.5,0.,1.);
+        float wz=clamp(rel.y/.68*.5+.5,0.,1.);
+        vec3 ambCol=mix(mix(tvEdge[2],tvEdge[3],wy),mix(tvEdge[1],tvEdge[0],wz),.5);
+        float wallHalo=exp(-edgeD*2.8)*smoothstep(7.52,7.96,p.x)*step(7.72,p.x);
+        float roomBounce=exp(-dot(p-vec3(7.62,3.47,1.25),p-vec3(7.62,3.47,1.25))*.42)*.24;
+        col+=ambCol*extraPower[6]*(wallHalo*1.55+roomBounce);
+      }
       if(mat==1){float w=uv.y*98.+noise(uv*vec2(2.,41.))*2.+.85*sin(8.*uv.x);col*=.948+.048*sin(w)+.045*noise(uv*vec2(4.,120.));}
       if(mat==2||mat>=7){col*=.976+.048*hash(floor(uv*350.));}
       if(mat==3)col=city(indoors?vec2(.96,1.748)+2.097*(p.xz-origin.xz)/max(.28,abs(p.y-origin.y))+.076*p.xz:p.xz);
@@ -17042,14 +17935,20 @@ const orbitReady = (async function () {
         if(mat==12)rgb=mix(rgb,img*vec3(.96,.985,1.),.958);else rgb=mix(rgb,img,.146+.11*pow(1.-abs(V.x),3.));
       }
       // Screens and the drum are attached to the existing furniture surfaces.
-      if(activity.x>.0 && mat==8 && p.x>7.85 && p.y>2.48 && p.y<4.46){
+      float tvOn=max(activity.x,extraPower[6]);
+      if(tvOn>.0 && mat==8 && p.x>7.85 && p.y>2.48 && p.y<4.46){
         vec2 a=(p.yz-vec2(3.47,1.345))/vec2(.975,.603);float t=activity.w;
-        vec3 scene=mix(vec3(1.,.69,.47),vec3(.26,.41,.74),smoothstep(-.21,1.,a.y));
-        scene=mix(scene,vec3(1.,.9,.61),1.-smoothstep(.195,.21,length((a-vec2(.35,.32))*vec2(1.63,1.))));
-        for(int i=0;i<3;i++){ float k=float(i);float y=sin(4.*a.x+t*.09+k*4.)*.087+sin(9.*a.x+t*.15+k*9.)*.056-.12-k*.245;
-          scene=mix(scene,mix(vec3(.45,.45,.64),vec3(.07,.22,.33),k*.5),1.-smoothstep(y,y+.012,a.y)); }
-        if(a.y<-.64)scene=mix(vec3(.14,.38,.5),vec3(.98,.72,.51),.62*exp(-abs(a.x-.35+sin(73.*a.y+t)*.036)*7.));
-        rgb=mix(rgb,scene,activity.x*.93);
+        float ux=clamp(a.x*.5+.5,0.,1.), uy=clamp(a.y*.5+.5,0.,1.);
+        vec3 baseGrad=mix(mix(tvEdge[2],tvEdge[3],ux),mix(tvEdge[1],tvEdge[0],uy),.55);
+        vec3 scene=mix(tvEdge[1],tvEdge[0],smoothstep(-.45,.85,a.y));
+        scene=mix(scene,baseGrad,.42);
+        vec2 orbPos=vec2(.32*cos(t*.28),.26+.14*sin(t*.37));
+        scene=mix(scene,mix(tvEdge[3],vec3(1.,.96,.85),.55),1.-smoothstep(.16,.38,length((a-orbPos)*vec2(1.55,1.))));
+        for(int i=0;i<3;i++){ float k=float(i);float y=sin(3.8*a.x+t*.45+k*3.2)*.11+sin(7.5*a.x-t*.32+k*5.)*.05-.14-k*.23;
+          vec3 waveCol=mix(tvEdge[2],tvEdge[1],k*.45)*.55;
+          scene=mix(scene,waveCol,1.-smoothstep(y,y+.025,a.y)); }
+        if(a.y<-.58)scene=mix(scene,mix(tvEdge[1],tvEdge[3],.6),.48*exp(-abs(a.x-orbPos.x+sin(55.*a.y+t*1.6)*.04)*5.5));
+        rgb=mix(rgb,scene,clamp(tvOn,0.,1.)*.94);
       }
       if(activity.y>0.&&p.x>5.321&&p.x<5.375&&abs(p.y-.903)<.316&&abs(p.z-1.242)<.179 && abs(N.x)>.8){
         vec2 a=(p.yz-vec2(.903,1.242))/vec2(.318,.179);float line=floor((a.y+.85)*7.);
@@ -17074,6 +17973,9 @@ const orbitReady = (async function () {
         'upV',
         'eyeV',
         'power',
+        'extraPower',
+        'fanTint',
+        'tvEdge',
         'atmosphere',
         'activity',
         'furniture',
@@ -17154,12 +18056,16 @@ const orbitReady = (async function () {
     va = 0,
     ve = 0,
     flight = null;
-  let lamp = values.slice(0, 10),
+  let lamp = values.slice(),
+    lampCct = { 2: 4000, 6: 4000 },
+    lampFan = { 2: 0, 6: 0 },
     lost = false;
   const pins = $$('#pins button'),
     glows = $$('#glows i'),
     notes = $('#notes'),
+    notes2 = $('#notes2'),
     air = $('#air'),
+    airGuest = $('#airGuest'),
     nav = $('#navReadout'),
     needle = $('.compass b'),
     angle = $('#angle'),
@@ -17329,6 +18235,7 @@ const orbitReady = (async function () {
   const tracking = createResidentView(scene, model, null, kittyHub, residentUI, wake);
   let human = createHumanRenderer(gl),
     props = createResidentProps(gl, places.stations),
+    smartFixtures = typeof createSmartFixtures === 'function' ? createSmartFixtures(gl) : null,
     festivalDecor = typeof createFestivalDecor === 'function' ? createFestivalDecor(gl) : null;
 
   const hudEsc = (s) =>
@@ -17631,6 +18538,7 @@ const orbitReady = (async function () {
     // Stand clear of the bay return so a right turn reveals both leaves.
     ['次卧', [1.65, 5.725, 1.467], 2.064, 0.219],
     ['主卧', [4.448, 4.337, 1.452], 0.694, 0.122],
+    ['廊厅', [4.82, 5.675, 1.48], 1.57, 0.14],
   ];
   const spots = [
     [6.57, 5.522, 1.875],
@@ -17643,8 +18551,18 @@ const orbitReady = (async function () {
     [3.547, 3.028, 2.717],
     [7.164, 9.353, 2.715],
     [4.393, 7.888, 1.19],
+    [6.524, 7.782, 2.688],
+    [5.84, 4.78, 0.72],
+    [3.25, 3.12, 2.72],
+    [3.16, 5.66, 2.72],
+    [2.04, 7.13, 2.45],
+    [7.65, 9.20, 1.50],
+    [5.92, 7.22, 2.72],
+    [4.32, 5.675, 2.72],
+    [7.92, 3.47, 1.35],
+    [2.04, 7.12, 2.63],
   ];
-  const areas = [0, 1, 2, 3, 4, 5, 8];
+  const areas = [0, 1, 2, 3, 4, 5, 8, 17];
   let view = 0,
     day = 1,
     dayGoal = 1,
@@ -17687,6 +18605,7 @@ const orbitReady = (async function () {
     [4, 3.29, 7.573, 2.75],
     [2, 1.318, 6.52, 2.405],
     [7, 3.547, 3.028, 2.606],
+    [17, 4.32, 5.675, 2.72],
   ];
   let prior = null;
   const label = $('#lookLabel');
@@ -17717,7 +18636,7 @@ const orbitReady = (async function () {
   }
   function lookAtFixture() {
     tracking.dismiss();
-    kitty.leave();
+    kittyHub.leave();
     if (!view) {
       ceilings = !ceilings;
       fixtureButton();
@@ -17745,7 +18664,7 @@ const orbitReady = (async function () {
   function selectSite(i) {
     tracking.dismiss();
     if (!Number.isInteger(i) || !views[i]) return;
-    kitty.leave();
+    kittyHub.leave();
     interrupt();
     view = i;
     const [name, pos, a, e] = views[i];
@@ -17756,7 +18675,7 @@ const orbitReady = (async function () {
     cam = i ? { a, e, z: 1, x: 0, y: 0 } : { ...home };
     goal = { ...cam };
     if (i) {
-      pageOfDevices = [0, 1, 1, 0, 1, 0, 1, 0, 0][i];
+      pageOfDevices = [0, 2, 2, 0, 2, 0, 2, 1, 1, 2][i] ?? 0;
       renderRoom();
     }
     document.body.classList.toggle('inside', !!i);
@@ -17945,8 +18864,22 @@ const orbitReady = (async function () {
       }
       return best;
     };
+    const tvTimeSec = now * 0.001;
+    const tvActiveVal = actVal('tv');
+    const tvCols = typeof tvAmbienceColors === 'function' ? tvAmbienceColors(tvTimeSec) : {
+      top: [0.3, 0.5, 0.9], bottom: [1.0, 0.65, 0.35], left: [0.95, 0.45, 0.35], right: [1.0, 0.8, 0.4],
+    };
+    const cctShaderTint = (kelvin) => {
+      const k = clamp(Number(kelvin) || 4000, 2700, 6500);
+      if (k <= 4200) {
+        const t = (k - 2700) / 1500;
+        return [1.14 - 0.14 * t, 0.88 + 0.12 * t, 0.62 + 0.38 * t];
+      }
+      const t = (k - 4200) / 2300;
+      return [1.0 - 0.15 * t, 1.0 - 0.03 * t, 1.0 + 0.18 * t];
+    };
     gl.uniform4f(loc.furniture, ...['sofa', 'sleep', 'laundry', 'tv'].map(furnVal));
-    gl.uniform4f(loc.activity, ...['tv', 'computer', 'laundry'].map(actVal), prim ? prim.life.s.t : now * 0.001);
+    gl.uniform4f(loc.activity, tvActiveVal, actVal('computer'), actVal('laundry'), tvTimeSec);
     if (!indoors) gl.uniform1fv(loc.sectionZ, cap);
     gl.uniform3fv(loc.rightV, optics.right);
     gl.uniform3fv(loc.upV, optics.up);
@@ -17955,7 +18888,10 @@ const orbitReady = (async function () {
     gl.uniform3fv(loc.origin, center);
     gl.uniform1i(loc.indoors, indoors);
     gl.uniform3fv(loc.closed, drapes.amounts);
-    gl.uniform1fv(loc.power, [day, ...lamp.map((n) => n / 100)]);
+    gl.uniform1fv(loc.power, [day, ...lamp.slice(0, 10).map((n) => (n || 0) / 100)]);
+    gl.uniform1fv(loc.extraPower, [12, 13, 14, 15, 16, 17, 18].map((id) => (lamp[id] || 0) / 100));
+    gl.uniform3fv(loc.fanTint, [...cctShaderTint(lampCct[2]), ...cctShaderTint(lampCct[6])]);
+    gl.uniform3fv(loc.tvEdge, [...tvCols.top, ...tvCols.bottom, ...tvCols.left, ...tvCols.right]);
     gl.uniform3f(loc.atmosphere, cloud, precipitation, reduced ? 0 : now / 1000);
     gl.uniform2f(loc.frameSize, cv.width, cv.height);
     function draw(i) {
@@ -17977,6 +18913,17 @@ const orbitReady = (async function () {
       gl.frontFace(reflect ? gl.CCW : gl.CW);
       for (let i = 0; i < alpha.length; i++) if (alpha[i] === 1) draw(i);
       if (propRes) props.draw(optics, mode, loc.program);
+      if (smartFixtures) {
+        smartFixtures.draw(optics, mode, loc.program, {
+          dev: lamp,
+          cct: lampCct,
+          fan: lampFan,
+          ceilings,
+          tvActive: tvActiveVal,
+          timeSec: tvTimeSec,
+          lightLevel: day,
+        });
+      }
       if (festivalDecor) festivalDecor.draw(optics, mode, loc.program, now * 0.001, day);
       for (const r of residentPool) if (r.snap) human.draw(optics, mode, loc.program, r.snap);
       for (const p of petPool) p.pet.draw(optics, mode, loc.program);
@@ -18089,9 +19036,20 @@ const orbitReady = (async function () {
     const [ax, ay] = project([6.524, 7.782, 2.688]);
     place(air, ax, ay);
     air.style.opacity = inside(ax, ay) && ceilings && !view ? south : 0;
-    const [nx, ny] = project([7.808, 3.48, 1.91]);
-    place(notes, nx, ny);
-    notes.style.opacity = inside(nx, ny) && !view ? 1 : 0;
+    if (airGuest) {
+      const [gx, gy] = project([2.04, 7.12, 2.58]);
+      place(airGuest, gx, gy);
+      airGuest.style.opacity = inside(gx, gy) && ceilings && !view ? 1 : 0;
+    }
+    // Dual White HomePod Mini speakers on both sides of the living room sofa emit music notes
+    const [nx1, ny1] = project([5.44, 1.73, 0.78]);
+    place(notes, nx1, ny1);
+    notes.style.opacity = inside(nx1, ny1) && !view ? 1 : 0;
+    if (notes2) {
+      const [nx2, ny2] = project([5.84, 4.78, 0.78]);
+      place(notes2, nx2, ny2);
+      notes2.style.opacity = inside(nx2, ny2) && !view ? 1 : 0;
+    }
     if (hasMoved) {
       needle.style.transform = `rotate(${a - home.a}rad)`;
       angle.textContent = (((Math.round(((a - home.a) * 180) / pi) % 360) + 360) % 360) + '°';
@@ -18162,7 +19120,16 @@ const orbitReady = (async function () {
         for (const p of petPool) p.pet.advance(subDt, day, lamp, drapes.amounts);
       }
     }
-    if (residentPool.some((r) => r.life.busy || r.life.phase === 'walking') || tracking.active) active = true;
+    if (
+      residentPool.some((r) => r.life.busy || r.life.phase === 'walking') ||
+      tracking.active ||
+      lampFan[2] > 0 ||
+      lampFan[6] > 0 ||
+      lamp[18] > 0 ||
+      lamp[11] > 0
+    ) {
+      active = true;
+    }
     catLast = now;
     render(now);
     if (active) wake();
@@ -18172,11 +19139,15 @@ const orbitReady = (async function () {
       catTimer = setTimeout(wake, anyActive ? (reduced ? 32 : 14) : 52);
     }
   }
-  function lighting(dev) {
+  function lighting(dev, extras = null) {
     if (prior) fixtureButton();
     air.style.display = dev[10] ? 'block' : 'none';
+    if (airGuest) airGuest.style.display = dev[19] ? 'block' : 'none';
     notes.style.display = dev[11] ? 'block' : 'none';
-    lamp = dev.slice(0, 10);
+    if (notes2) notes2.style.display = dev[11] ? 'block' : 'none';
+    lamp = dev.slice();
+    if (extras?.cct) lampCct = { ...lampCct, ...extras.cct };
+    if (extras?.fan) lampFan = { ...lampFan, ...extras.fan };
     wake();
   }
   function setSpin(on) {
@@ -18485,6 +19456,7 @@ const orbitReady = (async function () {
     kittyHub.context();
     human = createHumanRenderer(gl);
     props = createResidentProps(gl, places.stations);
+    if (smartFixtures) smartFixtures.context();
     if (festivalDecor) festivalDecor.context();
     gl.bindVertexArray(null);gl.useProgram(loc.program);
     vertical = gl.createTexture();
@@ -20631,11 +21603,43 @@ function createModelCommand() {
   }
 
   const devices = [
-    '客餐厅灯带', '主卧灯带', '次卧顶灯', '厨房筒灯', '卫生间筒灯',
-    '阳台顶灯', '客厅吊灯', '主卧顶灯', '玄关筒灯', '镜前灯',
-    '客厅空调', '客厅音响', '客厅窗帘', '主卧窗帘', '次卧窗帘',
+    '客餐厅灯带', '主卧灯带', '次卧主灯', '厨房筒灯', '卫生间射灯',
+    '阳台顶灯', '客厅主灯', '主卧主灯', '玄关射灯', '镜底灯带',
+    '客厅空调', '客厅音响', '主卧射灯', '次卧门灯', '次卧灯带',
+    '入户柜灯带', '餐厅射灯', '廊厅射灯', '电视光追灯带', '次卧空调',
+    '客厅窗帘', '主卧窗帘', '次卧窗帘',
   ];
-  const deviceAlias = { 客厅灯带: '客餐厅灯带' };
+  const fanLights = new Set(['客厅主灯', '次卧主灯']);
+  const acDevices = new Set(['客厅空调', '次卧空调']);
+  const deviceAlias = {
+    客厅灯带: '客餐厅灯带',
+    餐厅灯带: '客餐厅灯带',
+    客厅吊灯: '客厅主灯',
+    客厅风扇灯: '客厅主灯',
+    客厅风扇: '客厅主灯',
+    主卧顶灯: '主卧主灯',
+    次卧顶灯: '次卧主灯',
+    次卧风扇灯: '次卧主灯',
+    次卧风扇: '次卧主灯',
+    卫生间筒灯: '卫生间射灯',
+    玄关筒灯: '玄关射灯',
+    入户门灯: '玄关射灯',
+    镜前灯: '镜底灯带',
+    镜灯: '镜底灯带',
+    卫生间灯带: '镜底灯带',
+    餐厅灯: '餐厅射灯',
+    廊厅灯: '廊厅射灯',
+    过道灯: '廊厅射灯',
+    过道射灯: '廊厅射灯',
+    电视灯带: '电视光追灯带',
+    光追灯带: '电视光追灯带',
+    电视氛围灯: '电视光追灯带',
+    玄关柜灯带: '入户柜灯带',
+    鞋柜灯带: '入户柜灯带',
+    次卧中央空调: '次卧空调',
+    HomePod: '客厅音响',
+    'HomePod Mini': '客厅音响',
+  };
   const langDirective = {
     zh: '中文（简体中文），自称「小栖」',
     en: 'English ONLY (100% English, zero Chinese characters), refer to yourself as "Miya"',
@@ -20685,7 +21689,10 @@ function createModelCommand() {
     return '';
   }
   const actionSchema = `你是智能家居助手：中文名「小栖」，英文及其他非中文语境下名字为「Miya」。你了解这个家的一切实时情况，支持用任意语言（中文、英语、日语、韩语、法语等，严格跟随用户输入语种）自由问答家庭内的所有信息，并可以控制设备、房间人物、宠物以及实时预览全屋 3D 节日氛围与装饰。你的上下文包含：所有房间人物（context.residents：姓名、性别、出生日期 birthDate、生日 birthday、今天是否生日 isBirthdayToday、当前年龄 age、年龄段、身高 heightCm、体型 build、发型 hairStyle、发色 hairColor、肤色 skin、穿搭 outfit、是否戴眼镜 glasses、所属卧室 bedroom、当前所在房间 room、当前动作 status、是否在睡觉 sleeping）、所有宠物（context.pets：姓名、物种猫/狗、毛色、体型、所在房间、是否在沙发/床/电视柜上 perch、是否在睡觉 sleeping、当前状态）、各房间成员分布（context.rooms）、全屋灯光/窗帘/空调/音响状态（context.devices、context.curtains）、实时天气（context.weather）、所在国家节日与节气及当前是否处于氛围预览（context.festival）与当前日期时间（context.time）。任何情况都必须只返回一个 JSON 对象，不要 Markdown 代码块或多余文字，且必须把 "reply" 放在第一个字段，格式：{"reply":"简短自然的口语回复","actions":[...]}。支持的 7 种 action：
-1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level","amount":数字}（设备仅限：${devices.join('、')}；灯光 0-100，空调 16-30，音响/窗帘仅 on/off；不同类型设备拆分独立动作项）。
+1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level|cct|fan","amount":数字}（设备仅限：${devices.join('、')}；
+   - 灯光亮度 0-100；
+   - 客厅主灯与次卧主灯均为同尺寸风扇吸顶主灯，额外支持冷暖色温 op="cct"（amount 为 2700-6500 开尔文，如暖光 3000、自然光 4500、冷白光 6000）以及风扇 3 档位 op="fan"（amount 为 0=关闭、1=低档、2=中档、3=高档）；
+   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（仅 on/off）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
 2. 查询设备：{"kind":"query","targets":["设备全名"]}。
 3. 追问设备目标：{"kind":"ask","device":"light|curtain","op":"on|off|up|down|level","amount":数字}；取消追问（仅当 pendingQuestion 非空时）：{"kind":"cancel"}。
 4. 控制人物：{"kind":"resident","target":"人物名(可选，省略默认主执行人物，全部填all)","op":"stand|sleep|sofa|tv|computer|eat|drink|clean|laundry|groom|play|goto|focus","room":"主卧|次卧|客厅|餐区|阳台|厨房|卫生间|玄关(仅goto或指定卧室sleep时填)"}。
@@ -20839,7 +21846,7 @@ function createModelCommand() {
         throw new Error('模型返回了未知设备，未执行任何操作。');
       }
       if (action.kind === 'query') continue;
-      if (!['on', 'off', 'up', 'down', 'level'].includes(action.op)) {
+      if (!['on', 'off', 'up', 'down', 'level', 'cct', 'fan'].includes(action.op)) {
         throw new Error('模型返回了未知操作，未执行任何操作。');
       }
       const hasCurtain = action.targets.some((d) => d.endsWith('窗帘'));
@@ -20853,10 +21860,33 @@ function createModelCommand() {
       if (action.targets.includes('客厅音响') && !['on', 'off'].includes(action.op)) {
         throw new Error('音响仅支持播放或暂停，未执行任何操作。');
       }
+      if (action.op === 'cct') {
+        if (!action.targets.every((d) => fanLights.has(d))) {
+          throw new Error('仅客厅主灯与次卧主灯支持冷暖色温调节，未执行任何操作。');
+        }
+        if (typeof action.amount === 'string') {
+          const map = { warm: 3000, 暖光: 3000, 暖白: 3200, neutral: 4500, 自然光: 4500, 中性光: 4500, cool: 6000, 冷光: 6000, 冷白: 6000 };
+          action.amount = map[action.amount.trim().toLowerCase()] ?? Number(action.amount);
+        }
+        if (!Number.isFinite(action.amount) || action.amount < 2700 || action.amount > 6500) {
+          throw new Error('色温必须为 2700 到 6500K，未执行任何操作。');
+        }
+        action.amount = Math.round(action.amount);
+        continue;
+      }
+      if (action.op === 'fan') {
+        if (!action.targets.every((d) => fanLights.has(d))) {
+          throw new Error('仅客厅主灯与次卧主灯支持风扇档位调节，未执行任何操作。');
+        }
+        if (!Number.isInteger(action.amount) || action.amount < 0 || action.amount > 3) {
+          throw new Error('风扇档位必须为 0 到 3 档，未执行任何操作。');
+        }
+        continue;
+      }
       if (action.op === 'level' && (!Number.isFinite(action.amount) || action.amount < 0 || action.amount > 100)) {
         throw new Error('模型返回了无效数值，未执行任何操作。');
       }
-      if (action.targets.includes('客厅空调') && action.op === 'level' && (action.amount < 16 || action.amount > 30)) {
+      if (action.targets.some((d) => acDevices.has(d)) && action.op === 'level' && (action.amount < 16 || action.amount > 30)) {
         throw new Error('空调温度必须为 16 到 30°C，未执行任何操作。');
       }
     }
@@ -21800,15 +22830,16 @@ $('#tags').onclick = () => {
   $('#tags').title = showPins ? '隐藏标注' : '显示标注';
   $('#tags').setAttribute('aria-label', $('#tags').title);
 };
-const pinIDs = [0, 1, 2, 3, 4, 5, 8];
+const pinIDs = [0, 1, 2, 3, 4, 5, 8, 17];
 $('#pins').innerHTML = zoneNames
   .map((r, i) => `<button data-device="${pinIDs[i]}" class="pin">${r}<i></i></button>`)
   .join('');
 let pageOfDevices = 0;
 const panels = [
-  [0, 6, 1, 7, 2],
-  [3, 4, 9, 5, 8],
-  [10, 11],
+  [0, 6, 16, 18],
+  [1, 7, 12, 2, 13, 14],
+  [3, 4, 9, 5, 8, 15, 17],
+  [10, 19, 11],
 ];
 function panelFor(i) {
   return panels.findIndex((a) => a.includes(i));
@@ -22000,12 +23031,15 @@ $('#deviceNav').onclick = (e) => {
 };
 function renderRoom() {
   const s = lab.s,
-    d = review ? review.after : s.dev;
-  illuminate(d);
-  music(!!s.dev[11] && !review);
+    d = review ? review.after : s.dev,
+    cctState = review ? review.afterCct || s.cct : s.cct,
+    fanState = review ? review.afterFan || s.fan : s.fan;
+  illuminate(d, { cct: cctState, fan: fanState });
+  music(!!s.dev[speakerId] && !review);
+  const runningCount = d.filter((v, i) => v || (isFanLight(i) && (fanState?.[i] || 0) > 0)).length;
   $('#stats').innerHTML = review
     ? `回看 #${review.id} <b>·</b> 只读快照`
-    : `${d.filter(Boolean).length} / 12 台设备运行中`;
+    : `${runningCount} / ${Names.length} 台设备运行中`;
   $$('#pins button').forEach((el, i) => {
     el.classList.toggle('off', !zoneIds[i].some((j) => d[j]));
     el.title = zoneIds[i].map((k) => `${Names[k]} · ${valueText(k, d[k])}`).join('，');
@@ -22027,10 +23061,20 @@ function renderRoom() {
     button.querySelector('span').textContent = count || pending ? button.getAttribute('aria-label') : status;
     if (pending && !count) button.title = '已安排，等待动作到位';
   }
+  const cardSub = (i) => {
+    if (isFanLight(i)) {
+      const f = fanState?.[i] || 0;
+      if (d[i] && f) return `${d[i]}% · 风扇${f}档`;
+      if (f) return `灯关 · 风扇${f}档`;
+      return d[i] ? `${d[i]}% · ${cctState?.[i] ?? 4000}K` : '已关闭';
+    }
+    if (i === speakerId) return d[i] ? '双 HomePod · 播放中' : '双 HomePod · 未播放';
+    return `${d[i] && isLight(i) ? '亮度 ' : ''}${valueText(i, d[i])}`;
+  };
   $('#devices').innerHTML = panels[pageOfDevices]
     .map(
       (i) =>
-        `<div class="deviceSlot"><button class="device ${d[i] ? 'on' : ''}" data-device="${i}" aria-label="${Names[i]}，${valueText(i, d[i])}">${icon(Icons[i])}<strong>${Names[i]}</strong><small>${d[i] && i < 10 ? '亮度 ' : ''}${valueText(i, d[i])}</small></button><button class="powerSwitch" role="switch" data-power="${i}" aria-checked="${!!d[i]}" aria-label="${Names[i]}开关" title="${d[i] ? '关闭' : '打开'}${Names[i]}" ${review || tour || !allowed(s.role, i) ? 'disabled' : ''}></button></div>`,
+        `<div class="deviceSlot"><button class="device ${d[i] || (isFanLight(i) && (fanState?.[i] || 0) > 0) ? 'on' : ''}" data-device="${i}" aria-label="${Names[i]}，${valueText(i, d[i])}">${icon(Icons[i])}<strong>${Names[i]}</strong><small>${cardSub(i)}</small></button><button class="powerSwitch" role="switch" data-power="${i}" aria-checked="${!!d[i]}" aria-label="${Names[i]}开关" title="${d[i] ? '关闭' : '打开'}${Names[i]}" ${review || tour || !allowed(s.role, i) ? 'disabled' : ''}></button></div>`,
     )
     .join('');
   if (actorMode()) for (const i of panels[pageOfDevices]) {
@@ -22269,7 +23313,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
         weekday: weekdays[nowDate.getDay()],
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
       },
-      devices: Object.fromEntries(Names.map((n, i) => [n, valueText(i, lab.s.dev[i])])),
+      devices: Object.fromEntries(Names.map((n, i) => [n, deviceDetailText(i, lab.s)])),
       curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
       role: lab.s.role ? 'guest' : 'owner',
       pendingQuestion: lab.s.ask,
@@ -22496,7 +23540,10 @@ function showSteps(e) {
 }
 modal.onclose = () => {
   modal.classList.remove('adjust', 'mapOpen');
-  illuminate(review ? review.after : lab.s.dev);
+  illuminate(review ? review.after : lab.s.dev, {
+    cct: review ? review.afterCct || lab.s.cct : lab.s.cct,
+    fan: review ? review.afterFan || lab.s.fan : lab.s.fan,
+  });
 };
 function exitReview() {
   review = null;
@@ -22529,44 +23576,113 @@ function device(i) {
   if (review) return toast('正在回看历史快照。退出回看后才能操作。');
   if (tour) return endTour(true);
   const zone = zoneIds.findIndex((ids) => ids.includes(i));
-  const siblings = zoneIds[zone] || [];
-  const dest = [3, 8, 7, 2, 6, 4, 1][zone];
+  const siblings = zone >= 0 ? zoneIds[zone] : isAc(i) ? acIds : [];
+  const dest = zone >= 0 ? [3, 8, 7, 2, 6, 4, 1, 9][zone] : i === 19 ? 7 : 3;
+  const destLabel = zone >= 0 ? zoneNames[zone] : i === 19 ? '次卧' : '客餐厅';
   const enter =
     camera && dest && camera.site !== dest
-      ? `<button class="enterButton" data-enter="${dest}">${icon('Scan')}进入${zoneNames[zone]}${icon('ArrowRight')}</button>`
+      ? `<button class="enterButton" data-enter="${dest}">${icon('Scan')}进入${destLabel}${icon('ArrowRight')}</button>`
       : '';
   const tabs =
     siblings.length > 1
       ? `<div class="zonePick">${siblings.map((k) => `<button data-device="${k}" aria-pressed="${i === k}">${Names[k]}</button>`).join('')}</div>`
       : '';
-  if (camera && i < 10) modal.classList.add('adjust');
-  illuminate(lab.s.dev);
+  if (camera && isLight(i)) modal.classList.add('adjust');
+  illuminate(lab.s.dev, { cct: lab.s.cct, fan: lab.s.fan });
   const d = lab.s.dev[i],
     name = Names[i],
     n = d || manual[i],
-    u = i === 10 ? '°C' : '%';
+    acMode = isAc(i),
+    spkMode = i === speakerId,
+    fanLight = isFanLight(i),
+    u = acMode ? '°C' : '%';
+  const curCct = lab.s.cct?.[i] ?? 4000;
+  const curFan = lab.s.fan?.[i] ?? 0;
+  const extraDesc =
+    spkMode
+      ? '<p>客厅沙发两侧双白色 HomePod Mini 立体声播放《窗边夜色》（本地合成键盘乐，开启后会发出声音）。</p>'
+      : i === 18
+        ? '<p class="fine" style="margin:6px 0 10px">环绕电视四边，开启后电视画面动态变幻，四周灯带与电视墙背光实时光追同步。</p>'
+        : i === 19
+          ? '<p class="fine" style="margin:6px 0 10px">次卧衣柜上方中央空调（位于次卧灯带正上方），支持 16–30°C 独立温控。</p>'
+          : '';
+  const cctHtml = fanLight
+    ? `<div class="slider cctSlider"><div class="hdr"><h3>冷暖色温</h3><span class="purple" id="cctVal">${cctLabel(curCct)}</span></div><input id="cctSlider" type="range" min="2700" max="6500" step="100" value="${curCct}" aria-label="冷暖色温"><div class="rangeEdge"><span>2700K 暖光</span><span>4500K 自然</span><span>6500K 冷白</span></div><div class="cctPresets">${[
+        [3000, '暖光'],
+        [4500, '自然光'],
+        [6000, '冷白光'],
+      ]
+        .map(([k, lbl]) => `<button type="button" data-cct="${k}" aria-pressed="${Math.abs(curCct - k) <= 400}">${lbl}</button>`)
+        .join('')}</div></div>`
+    : '';
+  const fanHtml = fanLight
+    ? `<div class="fanBox"><div class="hdr"><h3>${icon('Wind')}吊扇风速</h3><span class="purple" id="fanVal">${fanLabels[curFan]}</span></div><div class="fanGears" role="group" aria-label="风扇档位">${fanLabels
+        .map((lbl, g) => `<button type="button" data-fan="${g}" aria-pressed="${curFan === g}">${g === 0 ? '关闭' : `${g}档`}</button>`)
+        .join('')}</div></div>`
+    : '';
   dialog(
     name,
-    `${tabs}<div class="readout">${icon(Icons[i])}<span>当前状态</span><strong>${valueText(i, d)}</strong></div>${i === 11 ? '<p>《窗边夜色》 · 本地合成的键盘乐循环。播放时会发出声音。</p>' : `<div class="slider"><div class="hdr"><h3>${i === 10 ? '目标温度' : '目标亮度'}</h3><span class="purple" id="rangeVal">${n}${u}</span></div><input id="slider" type="range" min="${i === 10 ? 16 : 1}" max="${i === 10 ? 30 : 100}" value="${n}" aria-label="${i === 10 ? '温度' : '亮度'}"><div class="rangeEdge"><span>${i === 10 ? '16°C' : '1%'}</span><span>${i === 10 ? '30°C' : '100%'}</span></div></div>`}<div class="dialogrow">${d && i !== 11 ? `<button class="secondary" data-say="关闭${name}">关闭设备</button>` : ''}<button class="primary" id="apply">${i === 11 ? (d ? '暂停音乐' : '播放音乐') : d ? '应用设置' : '打开并设置'}</button></div><p class="fine" style="margin-top:13px">${allowed(lab.s.role, i) ? (i < 10 && camera ? actorMode() ? '亮着的灯可直接调光；开关灯要等我按下墙上的开关。' : '拖动可预览，点击应用立即生效。' : '面板和指令采用相同的执行流程。') : '访客无权控制这台设备。可提交操作，观察权限拦截。'}</p>${enter}`,
+    `${tabs}<div class="readout">${icon(Icons[i])}<span>当前状态</span><strong>${deviceDetailText(i, lab.s)}</strong></div>${extraDesc}${
+      spkMode
+        ? ''
+        : `<div class="slider"><div class="hdr"><h3>${acMode ? '目标温度' : '目标亮度'}</h3><span class="purple" id="rangeVal">${n}${u}</span></div><input id="slider" type="range" min="${acMode ? 16 : 1}" max="${acMode ? 30 : 100}" value="${n}" aria-label="${acMode ? '温度' : '亮度'}"><div class="rangeEdge"><span>${acMode ? '16°C' : '1%'}</span><span>${acMode ? '30°C' : '100%'}</span></div></div>`
+    }${cctHtml}${fanHtml}<div class="dialogrow">${d && !spkMode ? `<button class="secondary" data-say="关闭${name}">关闭设备</button>` : ''}<button class="primary" id="apply">${spkMode ? (d ? '暂停音乐' : '播放音乐') : d ? '应用设置' : '打开并设置'}</button></div><p class="fine" style="margin-top:13px">${allowed(lab.s.role, i) ? (isLight(i) && camera ? actorMode() ? '亮着的灯可直接调光与调色温；开关灯要等我按下墙上的开关。' : '拖动可预览，点击应用立即生效。' : '面板和指令采用相同的执行流程。') : '访客无权控制这台设备。可提交操作，观察权限拦截。'}</p>${enter}`,
   );
   if ($('#slider'))
     $('#slider').oninput = (e) => {
       $('#rangeVal').textContent = e.target.value + u;
-      if (i < 10 && allowed(lab.s.role, i) && camera && (!actorMode() || lab.s.dev[i] && +e.target.value)) {
-        const d = [...lab.s.dev];
-        d[i] = +e.target.value;
-        camera.lighting(d);
+      if (isLight(i) && allowed(lab.s.role, i) && camera && (!actorMode() || (lab.s.dev[i] && +e.target.value))) {
+        const nextDev = [...lab.s.dev];
+        nextDev[i] = +e.target.value;
+        camera.lighting(nextDev, { cct: lab.s.cct, fan: lab.s.fan });
       }
     };
+  if ($('#cctSlider')) {
+    const syncCctPreview = (k) => {
+      $('#cctVal').textContent = cctLabel(k);
+      $$('.cctPresets button').forEach((b) => b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.cct - k) <= 400)));
+      if (allowed(lab.s.role, i) && camera) {
+        const nextDev = [...lab.s.dev];
+        if (!nextDev[i]) nextDev[i] = manual[i];
+        camera.lighting(nextDev, { cct: { ...lab.s.cct, [i]: k }, fan: lab.s.fan });
+      }
+    };
+    $('#cctSlider').oninput = (e) => syncCctPreview(+e.target.value);
+    $('#cctSlider').onchange = (e) => {
+      directSwitch(`${name}色温调到${e.target.value}K`);
+      const ro = $('#modal .readout strong');
+      if (ro) ro.textContent = deviceDetailText(i, lab.s);
+    };
+    $$('.cctPresets button').forEach((btn) => {
+      btn.onclick = () => {
+        const k = +btn.dataset.cct;
+        $('#cctSlider').value = k;
+        syncCctPreview(k);
+        directSwitch(`${name}色温调到${k}K`);
+        const ro = $('#modal .readout strong');
+        if (ro) ro.textContent = deviceDetailText(i, lab.s);
+      };
+    });
+  }
+  $$('.fanGears button').forEach((btn) => {
+    btn.onclick = () => {
+      const g = +btn.dataset.fan;
+      directSwitch(g ? `${name}风扇调到${g}档` : `关闭${name}风扇`);
+      const nowFan = lab.s.fan?.[i] ?? 0;
+      $('#fanVal').textContent = fanLabels[nowFan];
+      $$('.fanGears button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.fan === nowFan)));
+      const ro = $('#modal .readout strong');
+      if (ro) ro.textContent = deviceDetailText(i, lab.s);
+    };
+  });
 
   $('#apply').onclick = () => {
-    const text =
-      i === 11
-        ? d
-          ? '暂停音乐'
-          : '播放轻音乐'
-        : `${name}调到${$('#slider').value}${i === 10 ? '度' : '%'}`;
-    if (i === 11) unlock();
+    const text = spkMode
+      ? d
+        ? '暂停音乐'
+        : '播放轻音乐'
+      : `${name}调到${$('#slider').value}${acMode ? '度' : '%'}`;
+    if (spkMode) unlock();
     modal.close();
     directSwitch(text);
   };
@@ -22581,18 +23697,29 @@ function examples() {
           ['把灯打开', '把灯调到30%', '关闭所有灯', '主卧顶灯调到50%', '再暗一点', '关掉它'],
         ],
         [
-          '独立灯具',
+          '独立灯具与光追',
           [
-            '打开客厅吊灯',
-            '客餐厅灯带调到40%',
-            '关闭卫生间筒灯',
-            '打开镜前灯',
-            '关闭主卧顶灯',
-            '打开阳台灯',
+            '打开客厅主灯',
+            '打开主卧射灯',
+            '打开次卧灯带',
+            '打开入户柜灯带',
+            '打开餐厅射灯',
+            '打开廊厅射灯',
+            '打开电视光追灯带',
+          ],
+        ],
+        [
+          '风扇主灯与色温',
+          [
+            '客厅主灯调成暖光',
+            '客厅主灯风扇开到2档',
+            '次卧主灯调成冷白光',
+            '次卧主灯风扇开到3档',
+            '关闭客厅风扇',
           ],
         ],
         ['窗帘', ['打开窗帘', '关闭主卧窗帘', '拉上客厅窗帘', '打开次卧窗帘', '打开所有窗帘', '查看窗帘状态']],
-        ['空调和音乐', ['把空调调到二十六度', '关闭空调', '播放轻音乐', '暂停音乐']],
+        ['空调与 HomePod 音乐', ['客厅空调调到26度', '打开次卧空调设成25度', '用 HomePod 播放音乐', '暂停音乐']],
         ['节日氛围', ['我想看看春节是什么样子', '预览圣诞节氛围', '看看中秋节是什么样', '取消节日预览']],
         ['只查看，不执行', ['看看哪些灯亮着', '主卧顶灯开了吗', '查看设备状态']],
         ['试探边界', ['别关客厅灯', '空调调到99度', '取消']],
@@ -22987,6 +24114,7 @@ const destinations = [
   [6, 383, 714, '卫生间'],
   [7, 132, 635, '次卧'],
   [8, 340, 309, '主卧'],
+  [9, 432, 567, '廊厅'],
 ];
 const roomPaths = [
   'M650 810H810V1040H650Z',
@@ -22997,10 +24125,11 @@ const roomPaths = [
   'M269 625H500V810H269Z',
   'M0 490H18V435H185V510H364V625H269V810H0Z',
   'M185 110H500V510H185Z',
+  'M364 510H500V625H364Z',
 ];
 function mapDialog() {
   const active = camera?.site || 0;
-  const zoneBySite = [-1, 6, 3, 0, 5, 0, 4, 2, 1];
+  const zoneBySite = [-1, 6, 3, 0, 5, 0, 4, 2, 1, 7];
   const on = (i) => zoneIds[zoneBySite[i]].some((k) => (review ? review.after : lab.s.dev)[k] > 0);
   const dashes = (a, b, step, pos, dir) =>
     Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) =>

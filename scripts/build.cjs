@@ -47,6 +47,7 @@ const parts = {
       'src/resident/resident-view.js',
       'src/resident/resident-props.js',
       'src/scene/festival-decor.js',
+      'src/scene/smart-fixtures.js',
       'src/scene/curtains.js',
     ]
       .map(get)

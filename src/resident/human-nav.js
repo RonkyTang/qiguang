@@ -117,13 +117,14 @@ function createHumanNav(model) {
   }
   // Opposite faces of the return at the balcony arch; the actor faces
   // obliquely so the pressing hand clears the TV stand / hanging clothes.
-  panel([0, 6], gate(arch, 7.11, 2.10), -.91, 7.51, 1.774, north);
+  panel([0, 6, 16, 18], gate(arch, 7.11, 2.10), -.606, 7.58, 1.774, north);
   panel([5], gate(balcony, 6.98, 1.35), .75, 7.47, 1.626, south);
-  panel([1, 7], gate(main, 3.84, 4.55), south, 3.69, 5.026);
-  panel([2], mom, south, 3.18, 6.176);
+  panel([1, 7, 12], gate(main, 3.84, 4.55), south, 3.69, 5.026);
+  panel([2, 13, 14], mom, south, 3.18, 6.176);
   panel([3], gate(kitchen, 5.21, 9.86), south, 5.10, 10.326);
   panel([4, 9], gate(bath, 3.78, 6.82), north, 3.90, 6.324);
-  panel([8], gate(foyer, 7.04, 9.91), west, 6.574, 10.01);
+  panel([8, 15], gate(foyer, 7.04, 9.91), west, 6.574, 10.01);
+  panel([17], gate(hall, 3.86, 5.72), south, 3.86, 6.176);
 
   // Curtain targets are static track references; the moving rod tip is driven
   // by the curtain fraction. Reach over the beds, never walk through them.

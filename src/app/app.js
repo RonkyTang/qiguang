@@ -222,15 +222,16 @@ $('#tags').onclick = () => {
   $('#tags').title = showPins ? '隐藏标注' : '显示标注';
   $('#tags').setAttribute('aria-label', $('#tags').title);
 };
-const pinIDs = [0, 1, 2, 3, 4, 5, 8];
+const pinIDs = [0, 1, 2, 3, 4, 5, 8, 17];
 $('#pins').innerHTML = zoneNames
   .map((r, i) => `<button data-device="${pinIDs[i]}" class="pin">${r}<i></i></button>`)
   .join('');
 let pageOfDevices = 0;
 const panels = [
-  [0, 6, 1, 7, 2],
-  [3, 4, 9, 5, 8],
-  [10, 11],
+  [0, 6, 16, 18],
+  [1, 7, 12, 2, 13, 14],
+  [3, 4, 9, 5, 8, 15, 17],
+  [10, 19, 11],
 ];
 function panelFor(i) {
   return panels.findIndex((a) => a.includes(i));
@@ -422,12 +423,15 @@ $('#deviceNav').onclick = (e) => {
 };
 function renderRoom() {
   const s = lab.s,
-    d = review ? review.after : s.dev;
-  illuminate(d);
-  music(!!s.dev[11] && !review);
+    d = review ? review.after : s.dev,
+    cctState = review ? review.afterCct || s.cct : s.cct,
+    fanState = review ? review.afterFan || s.fan : s.fan;
+  illuminate(d, { cct: cctState, fan: fanState });
+  music(!!s.dev[speakerId] && !review);
+  const runningCount = d.filter((v, i) => v || (isFanLight(i) && (fanState?.[i] || 0) > 0)).length;
   $('#stats').innerHTML = review
     ? `回看 #${review.id} <b>·</b> 只读快照`
-    : `${d.filter(Boolean).length} / 12 台设备运行中`;
+    : `${runningCount} / ${Names.length} 台设备运行中`;
   $$('#pins button').forEach((el, i) => {
     el.classList.toggle('off', !zoneIds[i].some((j) => d[j]));
     el.title = zoneIds[i].map((k) => `${Names[k]} · ${valueText(k, d[k])}`).join('，');
@@ -449,10 +453,20 @@ function renderRoom() {
     button.querySelector('span').textContent = count || pending ? button.getAttribute('aria-label') : status;
     if (pending && !count) button.title = '已安排，等待动作到位';
   }
+  const cardSub = (i) => {
+    if (isFanLight(i)) {
+      const f = fanState?.[i] || 0;
+      if (d[i] && f) return `${d[i]}% · 风扇${f}档`;
+      if (f) return `灯关 · 风扇${f}档`;
+      return d[i] ? `${d[i]}% · ${cctState?.[i] ?? 4000}K` : '已关闭';
+    }
+    if (i === speakerId) return d[i] ? '双 HomePod · 播放中' : '双 HomePod · 未播放';
+    return `${d[i] && isLight(i) ? '亮度 ' : ''}${valueText(i, d[i])}`;
+  };
   $('#devices').innerHTML = panels[pageOfDevices]
     .map(
       (i) =>
-        `<div class="deviceSlot"><button class="device ${d[i] ? 'on' : ''}" data-device="${i}" aria-label="${Names[i]}，${valueText(i, d[i])}">${icon(Icons[i])}<strong>${Names[i]}</strong><small>${d[i] && i < 10 ? '亮度 ' : ''}${valueText(i, d[i])}</small></button><button class="powerSwitch" role="switch" data-power="${i}" aria-checked="${!!d[i]}" aria-label="${Names[i]}开关" title="${d[i] ? '关闭' : '打开'}${Names[i]}" ${review || tour || !allowed(s.role, i) ? 'disabled' : ''}></button></div>`,
+        `<div class="deviceSlot"><button class="device ${d[i] || (isFanLight(i) && (fanState?.[i] || 0) > 0) ? 'on' : ''}" data-device="${i}" aria-label="${Names[i]}，${valueText(i, d[i])}">${icon(Icons[i])}<strong>${Names[i]}</strong><small>${cardSub(i)}</small></button><button class="powerSwitch" role="switch" data-power="${i}" aria-checked="${!!d[i]}" aria-label="${Names[i]}开关" title="${d[i] ? '关闭' : '打开'}${Names[i]}" ${review || tour || !allowed(s.role, i) ? 'disabled' : ''}></button></div>`,
     )
     .join('');
   if (actorMode()) for (const i of panels[pageOfDevices]) {
@@ -691,7 +705,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
         weekday: weekdays[nowDate.getDay()],
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
       },
-      devices: Object.fromEntries(Names.map((n, i) => [n, valueText(i, lab.s.dev[i])])),
+      devices: Object.fromEntries(Names.map((n, i) => [n, deviceDetailText(i, lab.s)])),
       curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
       role: lab.s.role ? 'guest' : 'owner',
       pendingQuestion: lab.s.ask,
@@ -918,7 +932,10 @@ function showSteps(e) {
 }
 modal.onclose = () => {
   modal.classList.remove('adjust', 'mapOpen');
-  illuminate(review ? review.after : lab.s.dev);
+  illuminate(review ? review.after : lab.s.dev, {
+    cct: review ? review.afterCct || lab.s.cct : lab.s.cct,
+    fan: review ? review.afterFan || lab.s.fan : lab.s.fan,
+  });
 };
 function exitReview() {
   review = null;
@@ -951,44 +968,113 @@ function device(i) {
   if (review) return toast('正在回看历史快照。退出回看后才能操作。');
   if (tour) return endTour(true);
   const zone = zoneIds.findIndex((ids) => ids.includes(i));
-  const siblings = zoneIds[zone] || [];
-  const dest = [3, 8, 7, 2, 6, 4, 1][zone];
+  const siblings = zone >= 0 ? zoneIds[zone] : isAc(i) ? acIds : [];
+  const dest = zone >= 0 ? [3, 8, 7, 2, 6, 4, 1, 9][zone] : i === 19 ? 7 : 3;
+  const destLabel = zone >= 0 ? zoneNames[zone] : i === 19 ? '次卧' : '客餐厅';
   const enter =
     camera && dest && camera.site !== dest
-      ? `<button class="enterButton" data-enter="${dest}">${icon('Scan')}进入${zoneNames[zone]}${icon('ArrowRight')}</button>`
+      ? `<button class="enterButton" data-enter="${dest}">${icon('Scan')}进入${destLabel}${icon('ArrowRight')}</button>`
       : '';
   const tabs =
     siblings.length > 1
       ? `<div class="zonePick">${siblings.map((k) => `<button data-device="${k}" aria-pressed="${i === k}">${Names[k]}</button>`).join('')}</div>`
       : '';
-  if (camera && i < 10) modal.classList.add('adjust');
-  illuminate(lab.s.dev);
+  if (camera && isLight(i)) modal.classList.add('adjust');
+  illuminate(lab.s.dev, { cct: lab.s.cct, fan: lab.s.fan });
   const d = lab.s.dev[i],
     name = Names[i],
     n = d || manual[i],
-    u = i === 10 ? '°C' : '%';
+    acMode = isAc(i),
+    spkMode = i === speakerId,
+    fanLight = isFanLight(i),
+    u = acMode ? '°C' : '%';
+  const curCct = lab.s.cct?.[i] ?? 4000;
+  const curFan = lab.s.fan?.[i] ?? 0;
+  const extraDesc =
+    spkMode
+      ? '<p>客厅沙发两侧双白色 HomePod Mini 立体声播放《窗边夜色》（本地合成键盘乐，开启后会发出声音）。</p>'
+      : i === 18
+        ? '<p class="fine" style="margin:6px 0 10px">环绕电视四边，开启后电视画面动态变幻，四周灯带与电视墙背光实时光追同步。</p>'
+        : i === 19
+          ? '<p class="fine" style="margin:6px 0 10px">次卧衣柜上方中央空调（位于次卧灯带正上方），支持 16–30°C 独立温控。</p>'
+          : '';
+  const cctHtml = fanLight
+    ? `<div class="slider cctSlider"><div class="hdr"><h3>冷暖色温</h3><span class="purple" id="cctVal">${cctLabel(curCct)}</span></div><input id="cctSlider" type="range" min="2700" max="6500" step="100" value="${curCct}" aria-label="冷暖色温"><div class="rangeEdge"><span>2700K 暖光</span><span>4500K 自然</span><span>6500K 冷白</span></div><div class="cctPresets">${[
+        [3000, '暖光'],
+        [4500, '自然光'],
+        [6000, '冷白光'],
+      ]
+        .map(([k, lbl]) => `<button type="button" data-cct="${k}" aria-pressed="${Math.abs(curCct - k) <= 400}">${lbl}</button>`)
+        .join('')}</div></div>`
+    : '';
+  const fanHtml = fanLight
+    ? `<div class="fanBox"><div class="hdr"><h3>${icon('Wind')}吊扇风速</h3><span class="purple" id="fanVal">${fanLabels[curFan]}</span></div><div class="fanGears" role="group" aria-label="风扇档位">${fanLabels
+        .map((lbl, g) => `<button type="button" data-fan="${g}" aria-pressed="${curFan === g}">${g === 0 ? '关闭' : `${g}档`}</button>`)
+        .join('')}</div></div>`
+    : '';
   dialog(
     name,
-    `${tabs}<div class="readout">${icon(Icons[i])}<span>当前状态</span><strong>${valueText(i, d)}</strong></div>${i === 11 ? '<p>《窗边夜色》 · 本地合成的键盘乐循环。播放时会发出声音。</p>' : `<div class="slider"><div class="hdr"><h3>${i === 10 ? '目标温度' : '目标亮度'}</h3><span class="purple" id="rangeVal">${n}${u}</span></div><input id="slider" type="range" min="${i === 10 ? 16 : 1}" max="${i === 10 ? 30 : 100}" value="${n}" aria-label="${i === 10 ? '温度' : '亮度'}"><div class="rangeEdge"><span>${i === 10 ? '16°C' : '1%'}</span><span>${i === 10 ? '30°C' : '100%'}</span></div></div>`}<div class="dialogrow">${d && i !== 11 ? `<button class="secondary" data-say="关闭${name}">关闭设备</button>` : ''}<button class="primary" id="apply">${i === 11 ? (d ? '暂停音乐' : '播放音乐') : d ? '应用设置' : '打开并设置'}</button></div><p class="fine" style="margin-top:13px">${allowed(lab.s.role, i) ? (i < 10 && camera ? actorMode() ? '亮着的灯可直接调光；开关灯要等我按下墙上的开关。' : '拖动可预览，点击应用立即生效。' : '面板和指令采用相同的执行流程。') : '访客无权控制这台设备。可提交操作，观察权限拦截。'}</p>${enter}`,
+    `${tabs}<div class="readout">${icon(Icons[i])}<span>当前状态</span><strong>${deviceDetailText(i, lab.s)}</strong></div>${extraDesc}${
+      spkMode
+        ? ''
+        : `<div class="slider"><div class="hdr"><h3>${acMode ? '目标温度' : '目标亮度'}</h3><span class="purple" id="rangeVal">${n}${u}</span></div><input id="slider" type="range" min="${acMode ? 16 : 1}" max="${acMode ? 30 : 100}" value="${n}" aria-label="${acMode ? '温度' : '亮度'}"><div class="rangeEdge"><span>${acMode ? '16°C' : '1%'}</span><span>${acMode ? '30°C' : '100%'}</span></div></div>`
+    }${cctHtml}${fanHtml}<div class="dialogrow">${d && !spkMode ? `<button class="secondary" data-say="关闭${name}">关闭设备</button>` : ''}<button class="primary" id="apply">${spkMode ? (d ? '暂停音乐' : '播放音乐') : d ? '应用设置' : '打开并设置'}</button></div><p class="fine" style="margin-top:13px">${allowed(lab.s.role, i) ? (isLight(i) && camera ? actorMode() ? '亮着的灯可直接调光与调色温；开关灯要等我按下墙上的开关。' : '拖动可预览，点击应用立即生效。' : '面板和指令采用相同的执行流程。') : '访客无权控制这台设备。可提交操作，观察权限拦截。'}</p>${enter}`,
   );
   if ($('#slider'))
     $('#slider').oninput = (e) => {
       $('#rangeVal').textContent = e.target.value + u;
-      if (i < 10 && allowed(lab.s.role, i) && camera && (!actorMode() || lab.s.dev[i] && +e.target.value)) {
-        const d = [...lab.s.dev];
-        d[i] = +e.target.value;
-        camera.lighting(d);
+      if (isLight(i) && allowed(lab.s.role, i) && camera && (!actorMode() || (lab.s.dev[i] && +e.target.value))) {
+        const nextDev = [...lab.s.dev];
+        nextDev[i] = +e.target.value;
+        camera.lighting(nextDev, { cct: lab.s.cct, fan: lab.s.fan });
       }
     };
+  if ($('#cctSlider')) {
+    const syncCctPreview = (k) => {
+      $('#cctVal').textContent = cctLabel(k);
+      $$('.cctPresets button').forEach((b) => b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.cct - k) <= 400)));
+      if (allowed(lab.s.role, i) && camera) {
+        const nextDev = [...lab.s.dev];
+        if (!nextDev[i]) nextDev[i] = manual[i];
+        camera.lighting(nextDev, { cct: { ...lab.s.cct, [i]: k }, fan: lab.s.fan });
+      }
+    };
+    $('#cctSlider').oninput = (e) => syncCctPreview(+e.target.value);
+    $('#cctSlider').onchange = (e) => {
+      directSwitch(`${name}色温调到${e.target.value}K`);
+      const ro = $('#modal .readout strong');
+      if (ro) ro.textContent = deviceDetailText(i, lab.s);
+    };
+    $$('.cctPresets button').forEach((btn) => {
+      btn.onclick = () => {
+        const k = +btn.dataset.cct;
+        $('#cctSlider').value = k;
+        syncCctPreview(k);
+        directSwitch(`${name}色温调到${k}K`);
+        const ro = $('#modal .readout strong');
+        if (ro) ro.textContent = deviceDetailText(i, lab.s);
+      };
+    });
+  }
+  $$('.fanGears button').forEach((btn) => {
+    btn.onclick = () => {
+      const g = +btn.dataset.fan;
+      directSwitch(g ? `${name}风扇调到${g}档` : `关闭${name}风扇`);
+      const nowFan = lab.s.fan?.[i] ?? 0;
+      $('#fanVal').textContent = fanLabels[nowFan];
+      $$('.fanGears button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.fan === nowFan)));
+      const ro = $('#modal .readout strong');
+      if (ro) ro.textContent = deviceDetailText(i, lab.s);
+    };
+  });
 
   $('#apply').onclick = () => {
-    const text =
-      i === 11
-        ? d
-          ? '暂停音乐'
-          : '播放轻音乐'
-        : `${name}调到${$('#slider').value}${i === 10 ? '度' : '%'}`;
-    if (i === 11) unlock();
+    const text = spkMode
+      ? d
+        ? '暂停音乐'
+        : '播放轻音乐'
+      : `${name}调到${$('#slider').value}${acMode ? '度' : '%'}`;
+    if (spkMode) unlock();
     modal.close();
     directSwitch(text);
   };
@@ -1003,18 +1089,29 @@ function examples() {
           ['把灯打开', '把灯调到30%', '关闭所有灯', '主卧顶灯调到50%', '再暗一点', '关掉它'],
         ],
         [
-          '独立灯具',
+          '独立灯具与光追',
           [
-            '打开客厅吊灯',
-            '客餐厅灯带调到40%',
-            '关闭卫生间筒灯',
-            '打开镜前灯',
-            '关闭主卧顶灯',
-            '打开阳台灯',
+            '打开客厅主灯',
+            '打开主卧射灯',
+            '打开次卧灯带',
+            '打开入户柜灯带',
+            '打开餐厅射灯',
+            '打开廊厅射灯',
+            '打开电视光追灯带',
+          ],
+        ],
+        [
+          '风扇主灯与色温',
+          [
+            '客厅主灯调成暖光',
+            '客厅主灯风扇开到2档',
+            '次卧主灯调成冷白光',
+            '次卧主灯风扇开到3档',
+            '关闭客厅风扇',
           ],
         ],
         ['窗帘', ['打开窗帘', '关闭主卧窗帘', '拉上客厅窗帘', '打开次卧窗帘', '打开所有窗帘', '查看窗帘状态']],
-        ['空调和音乐', ['把空调调到二十六度', '关闭空调', '播放轻音乐', '暂停音乐']],
+        ['空调与 HomePod 音乐', ['客厅空调调到26度', '打开次卧空调设成25度', '用 HomePod 播放音乐', '暂停音乐']],
         ['节日氛围', ['我想看看春节是什么样子', '预览圣诞节氛围', '看看中秋节是什么样', '取消节日预览']],
         ['只查看，不执行', ['看看哪些灯亮着', '主卧顶灯开了吗', '查看设备状态']],
         ['试探边界', ['别关客厅灯', '空调调到99度', '取消']],

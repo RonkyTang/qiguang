@@ -35,7 +35,7 @@ function createResidentProps(gl, stations) {
     gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
   }
   gl.bindVertexArray(null);
-  let bytes = new Float32Array(20000),
+  let bytes = new Float32Array(56000),
     n = 0;
   const { sin, cos } = Math,
     add = (a, b, f = 1) => a.map((v, i) => v + b[i] * f);
@@ -83,7 +83,7 @@ function createResidentProps(gl, stations) {
       }
       const dim = Math.min(
         1,
-        0.36 + 0.45 * day + (0.28 * Math.max(...ids.map((i) => lamps[i]))) / 100,
+        0.36 + 0.45 * day + (0.28 * Math.max(...ids.map((i) => lamps[i] || 0))) / 100,
       );
       const m = ids.length;
       panel(0, 0, 0.039 * m + 0.014, 0.063, -0.021, 0.027, [0.68, 0.64, 0.57], dim);

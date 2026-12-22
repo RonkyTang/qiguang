@@ -96,6 +96,7 @@ const orbitReady = (async function () {
     uniform vec3 rightV,upV,eyeV,origin;
     uniform vec2 shift; uniform vec4 furniture;
     uniform float power[11],sectionZ[7],heightLimit,mirror;
+    uniform vec3 fanTint[2];
     uniform bool indoors;
     out vec3 c,p; flat out int mat;
     ${curtainVertex}
@@ -149,7 +150,7 @@ const orbitReady = (async function () {
       if(cloth)return;
       if(mat>=13){c=vec3(0.);return;}
       c=linearize(ambient)*power[0]*daylight(p);
-      ${Array.from({ length: 10 }, (_, i) => `c+=linearize(light${i})*power[${i + 1}];`).join('\n')}
+      ${Array.from({ length: 10 }, (_, i) => `c+=linearize(light${i})*power[${i + 1}]${i === 2 ? '*fanTint[0]' : i === 6 ? '*fanTint[1]' : ''};`).join('\n')}
       c*=6.25;
     }`,
     );
@@ -158,7 +159,7 @@ const orbitReady = (async function () {
       `#version 300 es
     precision highp float;
     in vec3 c,p;flat in int mat;uniform vec3 origin,eyeV;
-    uniform vec4 activity;uniform float alpha,mirror,power[11];uniform bool indoors;uniform vec3 atmosphere;
+    uniform vec4 activity;uniform float alpha,mirror,power[11],extraPower[7];uniform bool indoors;uniform vec3 atmosphere,tvEdge[4];
     uniform sampler2D reflected,wallReflection;uniform float wallMode;uniform vec2 frameSize;
     out vec4 outColor;
     float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -218,6 +219,53 @@ const orbitReady = (async function () {
        float rim=min(min(p.x-5.,8.1-p.x),min(p.y-1.7,8.1-p.y));
        col=col*.365+vec3(1.,.91,.755)*power[1]*3.64*exp(-abs(rim-.4)*6.4);
       }
+      // Dynamic real-time illumination for added circuits (room-masked to prevent light bleed through walls).
+      if(extraPower[0]>.001 && p.x>1.84&&p.x<5.01&&p.y>1.09&&p.y<5.11){
+        float s0=0.;
+        vec2 m0=vec2(2.35,2.55),m1=vec2(2.35,3.70),m2=vec2(4.15,2.55),m3=vec2(4.15,3.70);
+        float dz=max(.15,2.74-p.z);
+        s0+=exp(-dot(p.xy-m0,p.xy-m0)*1.35)/(1.+.35*dz*dz);
+        s0+=exp(-dot(p.xy-m1,p.xy-m1)*1.35)/(1.+.35*dz*dz);
+        s0+=exp(-dot(p.xy-m2,p.xy-m2)*1.35)/(1.+.35*dz*dz);
+        s0+=exp(-dot(p.xy-m3,p.xy-m3)*1.35)/(1.+.35*dz*dz);
+        col+=vec3(1.,.86,.64)*extraPower[0]*s0*(.34+.26*max(0.,N.z));
+      }
+      if(extraPower[1]>.001 && p.x<3.66&&p.y>4.34&&p.y<8.11){
+        float dz=max(.15,2.74-p.z);
+        float d2=dot(p.xy-vec2(3.16,5.66),p.xy-vec2(3.16,5.66));
+        col+=vec3(1.,.88,.68)*extraPower[1]*exp(-d2*1.4)/(1.+.32*dz*dz)*(.46+.30*max(0.,N.z));
+      }
+      if(extraPower[2]>.001 && p.x<2.70&&p.y>5.80&&p.y<8.11){
+        vec3 near=vec3(2.04,clamp(p.y,6.38,7.88),2.45);
+        float d2=dot(p-near,p-near);
+        col+=vec3(1.,.87,.64)*extraPower[2]*exp(-d2*1.65)*.58;
+      }
+      if(extraPower[3]>.001 && p.x>6.46&&p.y>8.02){
+        vec3 near=vec3(7.66,clamp(p.y,8.24,10.16),1.495);
+        float d2=dot(p-near,p-near);
+        col+=vec3(1.,.85,.58)*extraPower[3]*exp(-d2*2.2)*.72;
+      }
+      if(extraPower[4]>.001 && p.x>4.98&&p.y>4.70&&p.y<8.12){
+        float dz=max(.15,2.74-p.z);
+        float d2=dot(p.xy-vec2(5.92,7.22),p.xy-vec2(5.92,7.22));
+        col+=vec3(1.,.87,.64)*extraPower[4]*exp(-d2*1.15)/(1.+.30*dz*dz)*(.50+.34*max(0.,N.z));
+      }
+      if(extraPower[5]>.001 && p.x>3.52&&p.x<5.14&&p.y>4.92&&p.y<6.38){
+        float dz=max(.15,2.74-p.z);
+        float d2=dot(p.xy-vec2(4.32,5.675),p.xy-vec2(4.32,5.675));
+        col+=vec3(1.,.90,.72)*extraPower[5]*exp(-d2*1.35)/(1.+.28*dz*dz)*(.56+.32*max(0.,N.z));
+      }
+      if(extraPower[6]>.001 && p.x>5.40&&p.y>1.72&&p.y<5.12){
+        vec2 rel=p.yz-vec2(3.47,1.345);
+        vec2 q=abs(rel)-vec2(.98,.61);
+        float edgeD=length(max(q,0.));
+        float wy=clamp(rel.x/1.05*.5+.5,0.,1.);
+        float wz=clamp(rel.y/.68*.5+.5,0.,1.);
+        vec3 ambCol=mix(mix(tvEdge[2],tvEdge[3],wy),mix(tvEdge[1],tvEdge[0],wz),.5);
+        float wallHalo=exp(-edgeD*2.8)*smoothstep(7.52,7.96,p.x)*step(7.72,p.x);
+        float roomBounce=exp(-dot(p-vec3(7.62,3.47,1.25),p-vec3(7.62,3.47,1.25))*.42)*.24;
+        col+=ambCol*extraPower[6]*(wallHalo*1.55+roomBounce);
+      }
       if(mat==1){float w=uv.y*98.+noise(uv*vec2(2.,41.))*2.+.85*sin(8.*uv.x);col*=.948+.048*sin(w)+.045*noise(uv*vec2(4.,120.));}
       if(mat==2||mat>=7){col*=.976+.048*hash(floor(uv*350.));}
       if(mat==3)col=city(indoors?vec2(.96,1.748)+2.097*(p.xz-origin.xz)/max(.28,abs(p.y-origin.y))+.076*p.xz:p.xz);
@@ -239,14 +287,20 @@ const orbitReady = (async function () {
         if(mat==12)rgb=mix(rgb,img*vec3(.96,.985,1.),.958);else rgb=mix(rgb,img,.146+.11*pow(1.-abs(V.x),3.));
       }
       // Screens and the drum are attached to the existing furniture surfaces.
-      if(activity.x>.0 && mat==8 && p.x>7.85 && p.y>2.48 && p.y<4.46){
+      float tvOn=max(activity.x,extraPower[6]);
+      if(tvOn>.0 && mat==8 && p.x>7.85 && p.y>2.48 && p.y<4.46){
         vec2 a=(p.yz-vec2(3.47,1.345))/vec2(.975,.603);float t=activity.w;
-        vec3 scene=mix(vec3(1.,.69,.47),vec3(.26,.41,.74),smoothstep(-.21,1.,a.y));
-        scene=mix(scene,vec3(1.,.9,.61),1.-smoothstep(.195,.21,length((a-vec2(.35,.32))*vec2(1.63,1.))));
-        for(int i=0;i<3;i++){ float k=float(i);float y=sin(4.*a.x+t*.09+k*4.)*.087+sin(9.*a.x+t*.15+k*9.)*.056-.12-k*.245;
-          scene=mix(scene,mix(vec3(.45,.45,.64),vec3(.07,.22,.33),k*.5),1.-smoothstep(y,y+.012,a.y)); }
-        if(a.y<-.64)scene=mix(vec3(.14,.38,.5),vec3(.98,.72,.51),.62*exp(-abs(a.x-.35+sin(73.*a.y+t)*.036)*7.));
-        rgb=mix(rgb,scene,activity.x*.93);
+        float ux=clamp(a.x*.5+.5,0.,1.), uy=clamp(a.y*.5+.5,0.,1.);
+        vec3 baseGrad=mix(mix(tvEdge[2],tvEdge[3],ux),mix(tvEdge[1],tvEdge[0],uy),.55);
+        vec3 scene=mix(tvEdge[1],tvEdge[0],smoothstep(-.45,.85,a.y));
+        scene=mix(scene,baseGrad,.42);
+        vec2 orbPos=vec2(.32*cos(t*.28),.26+.14*sin(t*.37));
+        scene=mix(scene,mix(tvEdge[3],vec3(1.,.96,.85),.55),1.-smoothstep(.16,.38,length((a-orbPos)*vec2(1.55,1.))));
+        for(int i=0;i<3;i++){ float k=float(i);float y=sin(3.8*a.x+t*.45+k*3.2)*.11+sin(7.5*a.x-t*.32+k*5.)*.05-.14-k*.23;
+          vec3 waveCol=mix(tvEdge[2],tvEdge[1],k*.45)*.55;
+          scene=mix(scene,waveCol,1.-smoothstep(y,y+.025,a.y)); }
+        if(a.y<-.58)scene=mix(scene,mix(tvEdge[1],tvEdge[3],.6),.48*exp(-abs(a.x-orbPos.x+sin(55.*a.y+t*1.6)*.04)*5.5));
+        rgb=mix(rgb,scene,clamp(tvOn,0.,1.)*.94);
       }
       if(activity.y>0.&&p.x>5.321&&p.x<5.375&&abs(p.y-.903)<.316&&abs(p.z-1.242)<.179 && abs(N.x)>.8){
         vec2 a=(p.yz-vec2(.903,1.242))/vec2(.318,.179);float line=floor((a.y+.85)*7.);
@@ -271,6 +325,9 @@ const orbitReady = (async function () {
         'upV',
         'eyeV',
         'power',
+        'extraPower',
+        'fanTint',
+        'tvEdge',
         'atmosphere',
         'activity',
         'furniture',
@@ -351,12 +408,16 @@ const orbitReady = (async function () {
     va = 0,
     ve = 0,
     flight = null;
-  let lamp = values.slice(0, 10),
+  let lamp = values.slice(),
+    lampCct = { 2: 4000, 6: 4000 },
+    lampFan = { 2: 0, 6: 0 },
     lost = false;
   const pins = $$('#pins button'),
     glows = $$('#glows i'),
     notes = $('#notes'),
+    notes2 = $('#notes2'),
     air = $('#air'),
+    airGuest = $('#airGuest'),
     nav = $('#navReadout'),
     needle = $('.compass b'),
     angle = $('#angle'),
@@ -526,6 +587,7 @@ const orbitReady = (async function () {
   const tracking = createResidentView(scene, model, null, kittyHub, residentUI, wake);
   let human = createHumanRenderer(gl),
     props = createResidentProps(gl, places.stations),
+    smartFixtures = typeof createSmartFixtures === 'function' ? createSmartFixtures(gl) : null,
     festivalDecor = typeof createFestivalDecor === 'function' ? createFestivalDecor(gl) : null;
 
   const hudEsc = (s) =>
@@ -828,6 +890,7 @@ const orbitReady = (async function () {
     // Stand clear of the bay return so a right turn reveals both leaves.
     ['次卧', [1.65, 5.725, 1.467], 2.064, 0.219],
     ['主卧', [4.448, 4.337, 1.452], 0.694, 0.122],
+    ['廊厅', [4.82, 5.675, 1.48], 1.57, 0.14],
   ];
   const spots = [
     [6.57, 5.522, 1.875],
@@ -840,8 +903,18 @@ const orbitReady = (async function () {
     [3.547, 3.028, 2.717],
     [7.164, 9.353, 2.715],
     [4.393, 7.888, 1.19],
+    [6.524, 7.782, 2.688],
+    [5.84, 4.78, 0.72],
+    [3.25, 3.12, 2.72],
+    [3.16, 5.66, 2.72],
+    [2.04, 7.13, 2.45],
+    [7.65, 9.20, 1.50],
+    [5.92, 7.22, 2.72],
+    [4.32, 5.675, 2.72],
+    [7.92, 3.47, 1.35],
+    [2.04, 7.12, 2.63],
   ];
-  const areas = [0, 1, 2, 3, 4, 5, 8];
+  const areas = [0, 1, 2, 3, 4, 5, 8, 17];
   let view = 0,
     day = 1,
     dayGoal = 1,
@@ -884,6 +957,7 @@ const orbitReady = (async function () {
     [4, 3.29, 7.573, 2.75],
     [2, 1.318, 6.52, 2.405],
     [7, 3.547, 3.028, 2.606],
+    [17, 4.32, 5.675, 2.72],
   ];
   let prior = null;
   const label = $('#lookLabel');
@@ -914,7 +988,7 @@ const orbitReady = (async function () {
   }
   function lookAtFixture() {
     tracking.dismiss();
-    kitty.leave();
+    kittyHub.leave();
     if (!view) {
       ceilings = !ceilings;
       fixtureButton();
@@ -942,7 +1016,7 @@ const orbitReady = (async function () {
   function selectSite(i) {
     tracking.dismiss();
     if (!Number.isInteger(i) || !views[i]) return;
-    kitty.leave();
+    kittyHub.leave();
     interrupt();
     view = i;
     const [name, pos, a, e] = views[i];
@@ -953,7 +1027,7 @@ const orbitReady = (async function () {
     cam = i ? { a, e, z: 1, x: 0, y: 0 } : { ...home };
     goal = { ...cam };
     if (i) {
-      pageOfDevices = [0, 1, 1, 0, 1, 0, 1, 0, 0][i];
+      pageOfDevices = [0, 2, 2, 0, 2, 0, 2, 1, 1, 2][i] ?? 0;
       renderRoom();
     }
     document.body.classList.toggle('inside', !!i);
@@ -1142,8 +1216,22 @@ const orbitReady = (async function () {
       }
       return best;
     };
+    const tvTimeSec = now * 0.001;
+    const tvActiveVal = actVal('tv');
+    const tvCols = typeof tvAmbienceColors === 'function' ? tvAmbienceColors(tvTimeSec) : {
+      top: [0.3, 0.5, 0.9], bottom: [1.0, 0.65, 0.35], left: [0.95, 0.45, 0.35], right: [1.0, 0.8, 0.4],
+    };
+    const cctShaderTint = (kelvin) => {
+      const k = clamp(Number(kelvin) || 4000, 2700, 6500);
+      if (k <= 4200) {
+        const t = (k - 2700) / 1500;
+        return [1.14 - 0.14 * t, 0.88 + 0.12 * t, 0.62 + 0.38 * t];
+      }
+      const t = (k - 4200) / 2300;
+      return [1.0 - 0.15 * t, 1.0 - 0.03 * t, 1.0 + 0.18 * t];
+    };
     gl.uniform4f(loc.furniture, ...['sofa', 'sleep', 'laundry', 'tv'].map(furnVal));
-    gl.uniform4f(loc.activity, ...['tv', 'computer', 'laundry'].map(actVal), prim ? prim.life.s.t : now * 0.001);
+    gl.uniform4f(loc.activity, tvActiveVal, actVal('computer'), actVal('laundry'), tvTimeSec);
     if (!indoors) gl.uniform1fv(loc.sectionZ, cap);
     gl.uniform3fv(loc.rightV, optics.right);
     gl.uniform3fv(loc.upV, optics.up);
@@ -1152,7 +1240,10 @@ const orbitReady = (async function () {
     gl.uniform3fv(loc.origin, center);
     gl.uniform1i(loc.indoors, indoors);
     gl.uniform3fv(loc.closed, drapes.amounts);
-    gl.uniform1fv(loc.power, [day, ...lamp.map((n) => n / 100)]);
+    gl.uniform1fv(loc.power, [day, ...lamp.slice(0, 10).map((n) => (n || 0) / 100)]);
+    gl.uniform1fv(loc.extraPower, [12, 13, 14, 15, 16, 17, 18].map((id) => (lamp[id] || 0) / 100));
+    gl.uniform3fv(loc.fanTint, [...cctShaderTint(lampCct[2]), ...cctShaderTint(lampCct[6])]);
+    gl.uniform3fv(loc.tvEdge, [...tvCols.top, ...tvCols.bottom, ...tvCols.left, ...tvCols.right]);
     gl.uniform3f(loc.atmosphere, cloud, precipitation, reduced ? 0 : now / 1000);
     gl.uniform2f(loc.frameSize, cv.width, cv.height);
     function draw(i) {
@@ -1174,6 +1265,17 @@ const orbitReady = (async function () {
       gl.frontFace(reflect ? gl.CCW : gl.CW);
       for (let i = 0; i < alpha.length; i++) if (alpha[i] === 1) draw(i);
       if (propRes) props.draw(optics, mode, loc.program);
+      if (smartFixtures) {
+        smartFixtures.draw(optics, mode, loc.program, {
+          dev: lamp,
+          cct: lampCct,
+          fan: lampFan,
+          ceilings,
+          tvActive: tvActiveVal,
+          timeSec: tvTimeSec,
+          lightLevel: day,
+        });
+      }
       if (festivalDecor) festivalDecor.draw(optics, mode, loc.program, now * 0.001, day);
       for (const r of residentPool) if (r.snap) human.draw(optics, mode, loc.program, r.snap);
       for (const p of petPool) p.pet.draw(optics, mode, loc.program);
@@ -1286,9 +1388,20 @@ const orbitReady = (async function () {
     const [ax, ay] = project([6.524, 7.782, 2.688]);
     place(air, ax, ay);
     air.style.opacity = inside(ax, ay) && ceilings && !view ? south : 0;
-    const [nx, ny] = project([7.808, 3.48, 1.91]);
-    place(notes, nx, ny);
-    notes.style.opacity = inside(nx, ny) && !view ? 1 : 0;
+    if (airGuest) {
+      const [gx, gy] = project([2.04, 7.12, 2.58]);
+      place(airGuest, gx, gy);
+      airGuest.style.opacity = inside(gx, gy) && ceilings && !view ? 1 : 0;
+    }
+    // Dual White HomePod Mini speakers on both sides of the living room sofa emit music notes
+    const [nx1, ny1] = project([5.44, 1.73, 0.78]);
+    place(notes, nx1, ny1);
+    notes.style.opacity = inside(nx1, ny1) && !view ? 1 : 0;
+    if (notes2) {
+      const [nx2, ny2] = project([5.84, 4.78, 0.78]);
+      place(notes2, nx2, ny2);
+      notes2.style.opacity = inside(nx2, ny2) && !view ? 1 : 0;
+    }
     if (hasMoved) {
       needle.style.transform = `rotate(${a - home.a}rad)`;
       angle.textContent = (((Math.round(((a - home.a) * 180) / pi) % 360) + 360) % 360) + '°';
@@ -1359,7 +1472,16 @@ const orbitReady = (async function () {
         for (const p of petPool) p.pet.advance(subDt, day, lamp, drapes.amounts);
       }
     }
-    if (residentPool.some((r) => r.life.busy || r.life.phase === 'walking') || tracking.active) active = true;
+    if (
+      residentPool.some((r) => r.life.busy || r.life.phase === 'walking') ||
+      tracking.active ||
+      lampFan[2] > 0 ||
+      lampFan[6] > 0 ||
+      lamp[18] > 0 ||
+      lamp[11] > 0
+    ) {
+      active = true;
+    }
     catLast = now;
     render(now);
     if (active) wake();
@@ -1369,11 +1491,15 @@ const orbitReady = (async function () {
       catTimer = setTimeout(wake, anyActive ? (reduced ? 32 : 14) : 52);
     }
   }
-  function lighting(dev) {
+  function lighting(dev, extras = null) {
     if (prior) fixtureButton();
     air.style.display = dev[10] ? 'block' : 'none';
+    if (airGuest) airGuest.style.display = dev[19] ? 'block' : 'none';
     notes.style.display = dev[11] ? 'block' : 'none';
-    lamp = dev.slice(0, 10);
+    if (notes2) notes2.style.display = dev[11] ? 'block' : 'none';
+    lamp = dev.slice();
+    if (extras?.cct) lampCct = { ...lampCct, ...extras.cct };
+    if (extras?.fan) lampFan = { ...lampFan, ...extras.fan };
     wake();
   }
   function setSpin(on) {
@@ -1682,6 +1808,7 @@ const orbitReady = (async function () {
     kittyHub.context();
     human = createHumanRenderer(gl);
     props = createResidentProps(gl, places.stations);
+    if (smartFixtures) smartFixtures.context();
     if (festivalDecor) festivalDecor.context();
     gl.bindVertexArray(null);gl.useProgram(loc.program);
     vertical = gl.createTexture();

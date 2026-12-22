@@ -91,7 +91,7 @@ speak('打开主卧窗帘');speak('关闭次卧顶灯');
 assert.equal(queue.jobs.length,2);
 queue.apply(queue.jobs[0]);queue.apply(queue.jobs[0]);
 assert.equal(frames.length,1);
-assert.match(items().at(-1).innerHTML,/次卧顶灯.*已关闭.*\[done\]/);
+assert.match(items().at(-1).innerHTML,/次卧主灯.*已关闭.*\[done\]/);
 camera.curtainAmounts[1]=0;frames.shift()();
 assert.match(items().at(-1).innerHTML,/主卧窗帘.*已打开.*\[done\]/);
 console.log('PASS: single-submit voice, draft cancellation, curtain and light questions, queue contact, glide completion, deduplication, interruption, fallback, floating controls');
