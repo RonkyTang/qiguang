@@ -23321,7 +23321,7 @@ function createModelCommand() {
 1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level|cct|fan","amount":数字}（设备仅限：${devices.join('、')}；
    - 灯光亮度 0-100；
    - 客厅主灯与次卧主灯均为同尺寸风扇吸顶主灯，额外支持冷暖色温 op="cct"（amount 为 2700-6500 开尔文，如暖光 3000、自然光 4500、冷白光 6000）以及风扇 3 档位 op="fan"（amount 为 0=关闭、1=低档、2=中档、3=高档）；
-   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（仅 on/off，仅在开关音响或放内置轻音乐时用）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
+   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（通过 QQ 音乐播放真实歌曲，仅 on/off；播放音乐或点歌请优先使用 kind="music"）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
 2. 查询设备：{"kind":"query","targets":["设备全名"]}。
 3. 追问设备目标：{"kind":"ask","device":"light|curtain","op":"on|off|up|down|level","amount":数字}；取消追问（仅当 pendingQuestion 非空时）：{"kind":"cancel"}。
 4. 控制人物：{"kind":"resident","target":"人物名(可选，省略默认主执行人物，全部填all)","op":"stand|sleep|sofa|tv|computer|eat|drink|clean|laundry|groom|play|goto|focus","room":"主卧|次卧|客厅|餐区|阳台|厨房|卫生间|玄关(仅goto或指定卧室sleep时填)"}。
@@ -24702,17 +24702,15 @@ $('#devices').onclick = (e) => {
   const button = e.target.closest('[data-power]');
   if (!button || button.disabled || review || tour) return;
   const i = Number(button.dataset.power),
-    on = !!(actorMode() ? residentQueue.planned(i) : lab.s.dev[i]);
-  if (i === 11) {
+    on = !!(actorMode() ? residentQueue.planned(i) : lab.s.dev[i]),
+    focused = document.activeElement === button;
+  if (i === speakerId) {
     unlock();
-    if (on && qiguangMusic.isExternalActive()) {
-      qiguangMusic.pause();
-    } else if (!on && qiguangMusic.hasExternalTrack()) {
-      void qiguangMusic.resume();
-    }
+    void toggleLivingSpeaker(!on);
+    if (focused) $(`[data-power="${i}"]`)?.focus({ preventScroll: true });
+    return;
   }
-  const focused = document.activeElement === button;
-  directSwitch(i === 11 ? (on ? '暂停音乐' : '播放轻音乐') : (on ? '关闭' : '打开') + Names[i]);
+  directSwitch((on ? '关闭' : '打开') + Names[i]);
   if (focused) $(`[data-power="${i}"]`)?.focus({ preventScroll: true });
 };
 curtainPanel.onclick = (e) => {
@@ -24741,7 +24739,8 @@ function renderRoom() {
   if ((!s.dev[speakerId] || review) && qiguangMusic.isExternalActive()) {
     qiguangMusic.pause();
   }
-  music(!!s.dev[speakerId] && !review);
+  // Real audio is driven exclusively by QQ Music (qiguangMusic); never silently pretend built-in synth is playing.
+  music(false);
   const runningCount = d.filter((v, i) => v || (isFanLight(i) && (fanState?.[i] || 0) > 0)).length;
   $('#stats').innerHTML = review
     ? `回看 #${review.id} <b>·</b> 只读快照`
@@ -24776,11 +24775,12 @@ function renderRoom() {
     }
     if (i === speakerId) {
       const ms = qiguangMusic.getState();
-      if (ms.current) {
-        const prefix = ms.playing ? 'QQ 音乐' : '已暂停';
-        return `${prefix} · ${ms.current.name.slice(0, 10)}`;
-      }
-      return d[i] ? '双 HomePod · 播放中' : '双 HomePod · 未播放';
+      if (ms.loading) return 'QQ 音乐 · 缓冲中…';
+      if (ms.playing && ms.current) return `QQ 音乐 · ${ms.current.name.slice(0, 10)}`;
+      if (ms.current) return `已暂停 · ${ms.current.name.slice(0, 10)}`;
+      if (ms.status.serviceAvailable === false) return '双 HomePod · 服务离线';
+      if (ms.status.loggedIn === false) return '双 HomePod · 未授权';
+      return '双 HomePod · 未播放';
     }
     return `${d[i] && isLight(i) ? '亮度 ' : ''}${valueText(i, d[i])}`;
   };
@@ -25028,7 +25028,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       },
       devices: Object.fromEntries(Names.map((n, i) => [n, deviceDetailText(i, lab.s)])),
       curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
-      music: qiguangMusic.getContext(Boolean(lab.s.dev[speakerId]) && !qiguangMusic.isExternalActive()),
+      music: qiguangMusic.getContext(false),
       role: lab.s.role ? 'guest' : 'owner',
       pendingQuestion: lab.s.ask,
       residents: liveResidents,
@@ -25212,6 +25212,20 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
         }
         continue;
       }
+      if (action.kind === 'set' && Array.isArray(action.targets) && action.targets.includes('客厅音响')) {
+        const wantOn = action.op === 'on';
+        const res = await toggleLivingSpeaker(wantOn, { lang: activeLang, announce: false });
+        if (!res.ok) {
+          assistant.update(pending, res.message);
+          tts.speak(res.message, { lang: activeLang });
+          spokeReply = true;
+        } else if (res.message && !result.reply) {
+          assistant.update(pending, res.message);
+        }
+        const rest = action.targets.filter((name) => name !== '客厅音响');
+        if (!rest.length) continue;
+        action.targets = rest;
+      }
       const liveCurtains = camera?.curtains;
       if (liveCurtains) lab.s.curtains = liveCurtains;
       lastEvent = lab.submitAction(t, action, actorMode() ? residentQueue : null, residentUI.prefs.magic);
@@ -25394,6 +25408,74 @@ function setSpeakerPowerImmediate(on) {
   }
 }
 
+async function toggleLivingSpeaker(wantOn, { lang = 'zh', announce = true, fromDialog = false } = {}) {
+  const report = (msg, ok = false) => {
+    if (fromDialog && $('#spkNotice')) $('#spkNotice').textContent = msg;
+    if (announce && msg) {
+      assistant.announce(msg);
+      if (!ok) toast(msg);
+    }
+    return { ok, message: msg };
+  };
+  if (!wantOn) {
+    qiguangMusic.pause();
+    setSpeakerPowerImmediate(false);
+    return report(formatMusicFeedback('paused', {}, lang), true);
+  }
+  unlock();
+  let st = qiguangMusic.getState();
+  if (st.status.serviceAvailable === null) {
+    await qiguangMusic.refreshStatus();
+    st = qiguangMusic.getState();
+  }
+  if (st.current) {
+    const res = await qiguangMusic.resume();
+    if (res?.ok) {
+      setSpeakerPowerImmediate(true);
+      return report(formatMusicFeedback('resumed', { name: st.current.name, singers: st.current.singerText }, lang), true);
+    }
+    setSpeakerPowerImmediate(false);
+    return report(formatMusicFeedback('failed', { err: res?.error }, lang), false);
+  }
+  if (st.status.serviceAvailable === false) {
+    setSpeakerPowerImmediate(false);
+    const offlineMsg = lang === 'zh'
+      ? 'QQ 音乐服务暂未就绪，无法播放。'
+      : 'QQ Music service is currently unavailable.';
+    return report(offlineMsg, false);
+  }
+  if (!st.status.loggedIn) {
+    setSpeakerPowerImmediate(false);
+    const msg = lang === 'zh'
+      ? 'QQ 音乐尚未授权登录，无法直接播放。请前往右上角「设置 → 第三方授权」扫码登录，或语音点播指定歌曲。'
+      : formatMusicFeedback('needLogin', {}, lang);
+    return report(msg, false);
+  }
+  // Logged in with no active track: auto-start user's daily recommendations (fallback to toplist).
+  let res = await qiguangMusic.playRecommend('daily');
+  if (!res?.ok && !res?.needLogin) {
+    res = await qiguangMusic.playRecommend('toplist');
+  }
+  if (res?.ok && res.track) {
+    setSpeakerPowerImmediate(true);
+    return report(
+      formatMusicFeedback(res.isPreview ? 'preview' : 'recommend', {
+        name: res.track.name,
+        singers: res.track.singerText,
+        label: res.recommendLabel,
+      }, lang),
+      true,
+    );
+  }
+  setSpeakerPowerImmediate(false);
+  return report(
+    res?.needLogin
+      ? formatMusicFeedback('needLogin', { err: res.error }, lang)
+      : formatMusicFeedback('failed', { err: res?.error }, lang),
+    false,
+  );
+}
+
 async function executeMusicAction(action, lang = 'zh') {
   unlock();
   if (action.op === 'play') {
@@ -25408,6 +25490,7 @@ async function executeMusicAction(action, lang = 'zh') {
       }
       return { text: formatMusicFeedback('playing', { name: res.track.name, singers: res.track.singerText }, lang), speak: false };
     }
+    setSpeakerPowerImmediate(false);
     if (res.needLogin) {
       return { text: formatMusicFeedback('needLogin', { err: res.error }, lang), override: true, speak: true };
     }
@@ -25423,6 +25506,7 @@ async function executeMusicAction(action, lang = 'zh') {
         speak: res.isPreview,
       };
     }
+    setSpeakerPowerImmediate(false);
     if (res.needLogin) {
       return { text: formatMusicFeedback('needLogin', { err: res.error }, lang), override: true, speak: true };
     }
@@ -25439,13 +25523,9 @@ async function executeMusicAction(action, lang = 'zh') {
     return null;
   }
   if (action.op === 'resume') {
-    if (qiguangMusic.hasExternalTrack()) {
-      const res = await qiguangMusic.resume();
-      if (res.ok) setSpeakerPowerImmediate(true);
-    } else {
-      setSpeakerPowerImmediate(true);
-    }
-    return null;
+    const res = await toggleLivingSpeaker(true, { lang, announce: false });
+    if (!res.ok) return { text: res.message, override: true, speak: true };
+    return res.message ? { text: res.message, speak: false } : null;
   }
   if (action.op === 'next' || action.op === 'prev') {
     const res = action.op === 'next' ? await qiguangMusic.next() : await qiguangMusic.prev();
@@ -25453,6 +25533,7 @@ async function executeMusicAction(action, lang = 'zh') {
       setSpeakerPowerImmediate(true);
       return { text: formatMusicFeedback(res.isPreview ? 'preview' : 'playing', { name: res.track.name, singers: res.track.singerText }, lang), speak: false };
     }
+    setSpeakerPowerImmediate(false);
     return { text: formatMusicFeedback('failed', { err: res.error }, lang), override: true, speak: true };
   }
   if (action.op === 'volume') {
@@ -25561,10 +25642,22 @@ function syncOpenSpeakerModal(state) {
   });
 }
 
+let lastSpeakerCardState = '';
 qiguangMusic.subscribe((state) => {
-  if (state.playing && !lab.s.dev[speakerId] && !review && !tour) {
-    lab.s.dev[speakerId] = 1;
-    renderRoom();
+  if (!review && !tour) {
+    if (state.playing && !lab.s.dev[speakerId]) {
+      lab.s.dev[speakerId] = 1;
+      renderRoom();
+    } else if (!state.playing && !state.loading && lab.s.dev[speakerId]) {
+      lab.s.dev[speakerId] = 0;
+      renderRoom();
+    } else {
+      const cardSig = `${state.status.serviceAvailable}|${state.status.loggedIn}|${state.loading}|${state.playing}|${state.current?.mid || ''}`;
+      if (cardSig !== lastSpeakerCardState) {
+        lastSpeakerCardState = cardSig;
+        renderRoom();
+      }
+    }
   }
   renderMusicHud(state);
   syncOpenSpeakerModal(state);
@@ -25614,14 +25707,14 @@ function device(i) {
         <div class="spkNow">
           <div id="spkCoverBox" class="spkCover" data-mid="${escapeHTML(ms.current?.mid || '')}">${ms.current?.coverUrl ? `<img src="${escapeHTML(ms.current.coverUrl)}" alt="">` : icon('Music2')}</div>
           <div class="spkMeta">
-            <strong id="spkTrackTitle">${escapeHTML(ms.current ? ms.current.name + (ms.current.isPreview ? '（试听）' : '') : d ? '《窗边夜色》' : '客厅双 HomePod Mini')}</strong>
-            <small id="spkTrackSub">${escapeHTML(ms.current ? [ms.current.singerText, ms.current.album, ms.current.quality ? String(ms.current.quality).toUpperCase() : ''].filter(Boolean).join(' · ') : '支持 QQ 音乐搜歌点播与本地轻音乐《窗边夜色》')}</small>
+            <strong id="spkTrackTitle">${escapeHTML(ms.current ? ms.current.name + (ms.current.isPreview ? '（试听）' : '') : '未播放歌曲')}</strong>
+            <small id="spkTrackSub">${escapeHTML(ms.current ? [ms.current.singerText, ms.current.album, ms.current.quality ? String(ms.current.quality).toUpperCase() : ''].filter(Boolean).join(' · ') : ms.status.loggedIn ? '在下方搜歌、选快捷歌单，或直接对小栖语音点歌' : '请先点击上方「扫码登录 QQ 音乐」完成第三方授权')}</small>
           </div>
         </div>
         ${ms.current ? `<div class="spkProgressRow"><span id="spkCurTime">${ms.currentTimeText}</span><input id="spkProgress" type="range" min="0" max="1000" value="${Math.round(ms.progress * 1000)}" aria-label="播放进度"><span id="spkDurTime">${ms.durationText}</span></div>` : ''}
         <div class="spkTransport">
           <button type="button" id="spkPrevBtn" ${ms.queue.length > 1 ? '' : 'disabled'}>上一首</button>
-          <button type="button" id="spkPlayBtn" class="spkMainBtn">${ms.current ? (ms.loading ? '缓冲中…' : ms.playing ? '暂停' : '播放') : d ? '暂停轻音乐' : '播放轻音乐'}</button>
+          <button type="button" id="spkPlayBtn" class="spkMainBtn">${ms.loading ? '缓冲中…' : ms.playing ? '暂停' : '播放'}</button>
           <button type="button" id="spkNextBtn" ${ms.queue.length > 1 ? '' : 'disabled'}>下一首</button>
           <button type="button" id="spkLoopBtn" aria-pressed="${ms.loopMode === 'one'}" title="切换单曲循环/列表循环">${ms.loopMode === 'one' ? '单曲循环' : '列表循环'}</button>
           ${ms.current ? '<button type="button" id="spkStopBtn" title="停止 QQ 音乐">停止</button>' : ''}
@@ -25666,7 +25759,7 @@ function device(i) {
       spkMode
         ? ''
         : `<div class="slider"><div class="hdr"><h3>${acMode ? '目标温度' : '目标亮度'}</h3><span class="purple" id="rangeVal">${n}${u}</span></div><input id="slider" type="range" min="${acMode ? 16 : 1}" max="${acMode ? 30 : 100}" value="${n}" aria-label="${acMode ? '温度' : '亮度'}"><div class="rangeEdge"><span>${acMode ? '16°C' : '1%'}</span><span>${acMode ? '30°C' : '100%'}</span></div></div>`
-    }${cctHtml}${fanHtml}<div class="dialogrow">${d && !spkMode ? `<button class="secondary" data-say="关闭${name}">关闭设备</button>` : ''}<button class="primary" id="apply">${spkMode ? (d ? '暂停音乐' : '播放音乐') : d ? '应用设置' : '打开并设置'}</button></div><p class="fine" style="margin-top:13px">${allowed(lab.s.role, i) ? (isLight(i) && camera ? actorMode() ? '亮着的灯可直接调光与调色温；开关灯要等我按下墙上的开关。' : '拖动可预览，点击应用立即生效。' : '面板和指令采用相同的执行流程。') : '访客无权控制这台设备。可提交操作，观察权限拦截。'}</p>${enter}`,
+    }${cctHtml}${fanHtml}${spkMode ? '' : `<div class="dialogrow">${d ? `<button class="secondary" data-say="关闭${name}">关闭设备</button>` : ''}<button class="primary" id="apply">${d ? '应用设置' : '打开并设置'}</button></div>`}<p class="fine" style="margin-top:13px">${allowed(lab.s.role, i) ? (spkMode ? '双白色 HomePod Mini 与 QQ 音乐同步；未授权或未加载曲目时不会虚标播放状态。' : isLight(i) && camera ? actorMode() ? '亮着的灯可直接调光与调色温；开关灯要等我按下墙上的开关。' : '拖动可预览，点击应用立即生效。' : '面板和指令采用相同的执行流程。') : '访客无权控制这台设备。可提交操作，观察权限拦截。'}</p>${enter}`,
   );
   if ($('#slider'))
     $('#slider').oninput = (e) => {
@@ -25734,17 +25827,11 @@ function device(i) {
     $('#spkPlayBtn').onclick = async () => {
       unlock();
       const st = qiguangMusic.getState();
-      if (st.current) {
-        if (st.playing) {
-          qiguangMusic.pause();
-          setSpeakerPowerImmediate(false);
-        } else {
-          const r = await qiguangMusic.resume();
-          if (r?.ok) setSpeakerPowerImmediate(true);
-        }
+      if (st.playing) {
+        await toggleLivingSpeaker(false, { announce: false, fromDialog: true });
       } else {
-        modal.close();
-        directSwitch(lab.s.dev[speakerId] ? '暂停音乐' : '播放轻音乐');
+        const res = await toggleLivingSpeaker(true, { announce: false, fromDialog: true });
+        if (res.ok) device(speakerId);
       }
     };
     $('#spkPrevBtn').onclick = async () => {
@@ -25807,19 +25894,13 @@ function device(i) {
     });
   }
 
-  $('#apply').onclick = () => {
-    const text = spkMode
-      ? d
-        ? '暂停音乐'
-        : '播放轻音乐'
-      : `${name}调到${$('#slider').value}${acMode ? '度' : '%'}`;
-    if (spkMode) {
-      unlock();
-      if (d && qiguangMusic.isExternalActive()) qiguangMusic.pause();
-    }
-    modal.close();
-    directSwitch(text);
-  };
+  if ($('#apply')) {
+    $('#apply').onclick = () => {
+      const text = `${name}调到${$('#slider').value}${acMode ? '度' : '%'}`;
+      modal.close();
+      directSwitch(text);
+    };
+  }
 }
 function examples() {
   dialog(

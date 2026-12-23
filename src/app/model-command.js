@@ -215,7 +215,7 @@ function createModelCommand() {
 1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level|cct|fan","amount":数字}（设备仅限：${devices.join('、')}；
    - 灯光亮度 0-100；
    - 客厅主灯与次卧主灯均为同尺寸风扇吸顶主灯，额外支持冷暖色温 op="cct"（amount 为 2700-6500 开尔文，如暖光 3000、自然光 4500、冷白光 6000）以及风扇 3 档位 op="fan"（amount 为 0=关闭、1=低档、2=中档、3=高档）；
-   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（仅 on/off，仅在开关音响或放内置轻音乐时用）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
+   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（通过 QQ 音乐播放真实歌曲，仅 on/off；播放音乐或点歌请优先使用 kind="music"）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
 2. 查询设备：{"kind":"query","targets":["设备全名"]}。
 3. 追问设备目标：{"kind":"ask","device":"light|curtain","op":"on|off|up|down|level","amount":数字}；取消追问（仅当 pendingQuestion 非空时）：{"kind":"cancel"}。
 4. 控制人物：{"kind":"resident","target":"人物名(可选，省略默认主执行人物，全部填all)","op":"stand|sleep|sofa|tv|computer|eat|drink|clean|laundry|groom|play|goto|focus","room":"主卧|次卧|客厅|餐区|阳台|厨房|卫生间|玄关(仅goto或指定卧室sleep时填)"}。
