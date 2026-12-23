@@ -201,6 +201,29 @@ const { createConfigDb } = require('../server/config-db.cjs');
   assert.deepEqual(catPlay.actions, [{ kind: 'cat', op: 'play' }]);
   assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"cat","op":"fly"}]}'), /互动动作/);
 
+  // 4d. QQ Music AI actions
+  const musicPlay = api.parseResponse('{"reply":"好的，这就为你播放周杰伦的晴天。","actions":[{"kind":"music","op":"play","query":"周杰伦 晴天","song":"晴天","artist":"周杰伦"}]}');
+  assert.deepEqual(musicPlay.actions[0], { kind: 'music', op: 'play', query: '周杰伦 晴天', song: '晴天', artist: '周杰伦' });
+
+  const musicRec = api.parseResponse('{"reply":"好的，为你播放每日推荐。","actions":[{"kind":"music","op":"recommend","recommend":"每日30首"}]}');
+  assert.equal(musicRec.actions[0].recommend, 'daily');
+
+  const musicNext = api.parseResponse('{"reply":"已切换下一首。","actions":[{"kind":"music","op":"skip"}]}');
+  assert.equal(musicNext.actions[0].op, 'next');
+
+  const musicVol = api.parseResponse('{"reply":"已调到60%。","actions":[{"kind":"music","op":"volume","amount":60}]}');
+  assert.equal(musicVol.actions[0].amount, 60);
+
+  const musicVolDown = api.parseResponse('{"reply":"声音小一点。","actions":[{"kind":"music","op":"volume","direction":"down"}]}');
+  assert.equal(musicVolDown.actions[0].direction, 'down');
+
+  const musicLoop = api.parseResponse('{"reply":"单曲循环。","actions":[{"kind":"music","op":"loop","mode":"单曲循环"}]}');
+  assert.deepEqual(musicLoop.actions[0], { kind: 'music', op: 'mode', mode: 'one' });
+
+  assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"music","op":"play"}]}'), /歌名或歌手/);
+  assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"music","op":"volume","amount":180}]}'), /0 到 100/);
+  assert.throws(() => api.parseResponse('{"reply":"","actions":[{"kind":"music","op":"hack"}]}'), /音乐操作/);
+
   assert.throws(() => api.parseResponse('not json'), /格式不正确/);
   assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["不存在的设备"],"op":"on"}],"reply":""}'), /未知设备/);
   assert.throws(() => api.parseResponse('{"actions":[{"kind":"set","targets":["客厅窗帘"],"op":"level","amount":50}],"reply":""}'), /窗帘/);

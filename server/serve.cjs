@@ -32,6 +32,7 @@ const { readFileSync, statSync, createReadStream, existsSync } = require('node:f
 const { join, resolve } = require('node:path');
 const { createConfigDb } = require('./config-db.cjs');
 const { endpointFor, requestChat, requestChatStream } = require('./model-proxy.cjs');
+const { createMusicProxy } = require('./music-proxy.cjs');
 
 const root = resolve(__dirname, '..');
 const configDb = createConfigDb(process.env.QIGUANG_DB_PATH || join(root, 'data', 'qiguang.sqlite'));
@@ -179,6 +180,14 @@ function resolveRequestModelConfig(bodyConfig) {
 
 const asr = inContainer ? require(join(root, 'voice', 'asr-route.cjs')).createAsrRoute(asrEndpoint) : null;
 const tts = inContainer ? require(join(root, 'voice', 'tts-route.cjs')).createTtsRoute(ttsEndpoint) : null;
+const musicProxy = createMusicProxy({
+  configDb,
+  defaultEndpoint: process.env.QQ_MUSIC_ENDPOINT || (inContainer ? 'http://qqmusic:3200' : 'http://127.0.0.1:3200'),
+  inContainer,
+  isSameOriginPost,
+  readJson,
+  sendJson,
+});
 const html = readFileSync(join(root, 'dist', '栖光-实景住宅.html'));
 const page = inContainer
   ? Buffer.from(
@@ -373,6 +382,10 @@ const server = createServer((req, res) => {
 
   if (tts && req.method === 'POST' && requestUrl.pathname === '/voice/speak') {
     void tts(req, res, host);
+    return;
+  }
+
+  if (musicProxy(req, res, requestUrl, host)) {
     return;
   }
 

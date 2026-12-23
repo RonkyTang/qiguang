@@ -42,11 +42,11 @@ echo 用法:
 echo   start.bat [命令] [选项]
 echo.
 echo 命令:
-echo   start      构建并启动全部服务（默认：3D 住宅 + 本地语音识别 + 五语本地语音播报）
+echo   start      构建并启动全部服务（默认：3D 住宅 + 本地语音识别 + 五语本地语音播报 + QQ 音乐服务）
 echo   stop       停止并清理容器与内部网络
 echo   restart    重启全部服务
 echo   status     查看容器运行与健康状态
-echo   logs       实时查看 web、asr 与 tts 日志
+echo   logs       实时查看 web、asr、tts 与 qqmusic 日志
 echo   help       显示此帮助信息
 echo.
 echo 选项:
@@ -88,7 +88,7 @@ if /i "%ACTION%"=="status" (
 )
 
 if /i "%ACTION%"=="logs" (
-  docker compose logs -f web asr tts
+  docker compose logs -f web asr tts qqmusic
   goto done
 )
 
@@ -103,7 +103,7 @@ if /i "%ACTION%"=="restart" (
   goto done
 )
 
-echo 正在构建并启动栖光全功能服务（3D 住宅 + 本地语音识别 + 五语流式语音播报）...
+echo 正在构建并启动栖光全功能服务（3D 住宅 + 本地语音识别 + 五语流式语音播报 + QQ 音乐）...
 echo 首次构建将自动下载并校验 SenseVoice 语音识别与 Kokoro/VITS 五语合成模型（合计约 430 MB），之后会由 Docker 缓存。
 if not "%MODEL_URL%"=="" (
   docker compose build --build-arg "SENSEVOICE_MODEL_URL=%MODEL_URL%" asr
@@ -115,7 +115,7 @@ if errorlevel 1 goto fail
 echo.
 echo 栖光全功能服务已就绪！
 echo 访问地址：%URL%
-echo 包含功能：3D 实景交互 · 灯光与窗帘 · 人物与灿灿日常 · 本地语音识别 · 五语流式语音播报（中/英/日/韩/法）
+echo 包含功能：3D 实景交互 · 灯光与窗帘 · 人物与灿灿日常 · 本地语音识别 · 五语流式语音播报 · QQ 音乐 AI 点歌
 echo 停止服务：start.bat stop
 if "%OPEN_BROWSER%"=="1" start "" "%URL%"
 goto done

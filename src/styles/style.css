@@ -3396,3 +3396,420 @@ button.curtainRoom:disabled .toWindow {
   gap: 6px;
 }
 .withResident #orbitView {cursor:grab;}
+
+/* Compact collapsible Now-Playing HUD (QQ Music) */
+#musicHud {
+  position: fixed;
+  left: var(--left, 18px);
+  bottom: calc(var(--south, 18px) - 2px);
+  z-index: 30;
+  width: fit-content;
+  max-width: min(330px, calc(50vw - 210px));
+  min-width: 224px;
+  min-height: 54px;
+  border-radius: 16px;
+  border: 1px solid #27c57c44;
+  background: linear-gradient(150deg, #171929f0, #121320f5);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 28px #05060f88;
+  color: var(--text);
+  padding: 0 10px 0 0;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  pointer-events: auto;
+  overflow: hidden;
+}
+body:has(#musicHud:not([hidden])) #navReadout {
+  display: none !important;
+}
+#musicHud[hidden] {
+  display: none !important;
+}
+#musicHud.collapsed {
+  min-width: 0;
+  max-width: none;
+  min-height: 40px;
+  padding: 0 8px 0 0;
+  gap: 7px;
+  border-radius: 999px;
+}
+.mhCoverBtn {
+  width: 54px;
+  min-height: 54px;
+  align-self: stretch;
+  border-radius: 0;
+  overflow: hidden;
+  border: 0;
+  background: linear-gradient(135deg, #27c57c44, #6e56cf44);
+  margin: 0;
+  padding: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+#musicHud.collapsed .mhCoverBtn {
+  width: 40px;
+  min-height: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.mhCoverBtn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mhCoverBtn .ico {
+  width: 17px;
+  height: 17px;
+  color: #86efac;
+}
+.mhInfo {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 7px 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.mhTitle {
+  width: 100%;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f3f0ff;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+}
+.mhName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mhTag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #f59e0b2b;
+  color: #fde68a;
+}
+.mhSub {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  font-size: 11px;
+  color: #a9abc2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mhBtns {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  flex: none;
+  padding: 6px 0;
+}
+.mhBtns button {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid #ffffff16;
+  background: #ffffff0e;
+  color: #e9e6ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.mhBtns button:hover {
+  background: #c0adff28;
+  border-color: #c0adff55;
+}
+.mhBtns button .ico {
+  width: 14px;
+  height: 14px;
+}
+
+/* Enhanced HomePod Mini QQ Music Player inside device modal */
+.spkPlayer {
+  margin-top: 12px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  border: 1px solid #ffffff16;
+  background: linear-gradient(160deg, #161829, #121320);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.spkHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.spkAuthPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #ffffff1a;
+  background: #ffffff0a;
+  color: #cfd0e3;
+}
+.spkAuthPill.ok {
+  border-color: #22c55e55;
+  background: #22c55e1a;
+  color: #86efac;
+}
+.spkAuthLink {
+  border: 1px solid #27c57c55;
+  border-radius: 9px;
+  padding: 4px 10px;
+  background: #27c57c1c;
+  color: #86efac;
+  font-size: 12px;
+  cursor: pointer;
+}
+.spkAuthLink:hover {
+  background: #27c57c30;
+}
+.spkNow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.spkCover {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #ffffff1c;
+  background: linear-gradient(135deg, #27c57c33, #7c5cff33);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.spkCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.spkCover .ico {
+  width: 24px;
+  height: 24px;
+  color: #86efac;
+}
+.spkMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.spkMeta strong {
+  font-size: 14.5px;
+  color: #f4f1ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spkMeta small {
+  font-size: 12px;
+  color: #b1b2c7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.spkProgressRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #9fa1b8;
+  font-variant-numeric: tabular-nums;
+}
+.spkProgressRow input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.spkTransport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.spkTransport button {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid #ffffff1a;
+  background: #1e2033;
+  color: #ece9ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.spkTransport button:hover:not(:disabled) {
+  background: #2b2d47;
+  border-color: #c0adff55;
+}
+.spkTransport button.spkMainBtn {
+  background: linear-gradient(135deg, #22b873, #159457);
+  border-color: #4ade8066;
+  color: #fff;
+  font-weight: 600;
+  padding: 0 16px;
+}
+.spkTransport button[aria-pressed="true"] {
+  border-color: #c0adff88;
+  background: #7c5cff36;
+  color: #f3eeff;
+}
+.spkTransport button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.spkSearchRow {
+  display: flex;
+  gap: 7px;
+}
+.spkSearchRow input {
+  flex: 1;
+  min-width: 0;
+  background: #0f101b;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 13px;
+  outline: none;
+}
+.spkSearchRow input:focus {
+  border-color: #27c57c88;
+}
+.spkSearchRow button {
+  border: 1px solid #27c57c55;
+  border-radius: 10px;
+  padding: 0 13px;
+  background: #27c57c24;
+  color: #a7f3d0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.spkQuickPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.spkQuickPicks button {
+  border: 1px solid #ffffff18;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #1a1b2c;
+  color: #d6d3eb;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.spkQuickPicks button:hover {
+  border-color: #c0adff66;
+  color: #fff;
+}
+.spkQueue {
+  max-height: 156px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.spkQueueItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbc9de;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.spkQueueItem:hover {
+  background: #ffffff0c;
+}
+.spkQueueItem.active {
+  background: #27c57c1c;
+  border-color: #27c57c44;
+  color: #ecfdf5;
+}
+.spkQueueItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spkQueueItem small {
+  flex: none;
+  color: #9395ac;
+  font-size: 11px;
+}
+.spkNotice {
+  margin: 0;
+  font-size: 12px;
+  color: #fde68a;
+  min-height: 1.1em;
+}
+@media (max-width: 1180px) {
+  #musicHud {
+    left: var(--edge, 14px);
+    bottom: calc(var(--south, 16px) + var(--bar, 44px) + 10px);
+    max-width: min(320px, calc(100vw - 120px));
+  }
+}
+@media (max-width: 520px) {
+  #musicHud {
+    min-width: 0;
+    min-height: 46px;
+    max-width: calc(100vw - 96px);
+    padding: 0 8px 0 0;
+    gap: 8px;
+  }
+  .mhCoverBtn {
+    width: 46px;
+    min-height: 46px;
+  }
+  .mhBtns button {
+    width: 26px;
+    height: 26px;
+  }
+}

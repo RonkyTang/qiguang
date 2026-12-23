@@ -20,6 +20,7 @@ const suites = [
   'cat-coop.test.cjs',
   'roster.test.cjs',
   'festivals.test.cjs',
+  'music.test.cjs',
 ];
 
 let failed = 0;

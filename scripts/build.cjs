@@ -60,6 +60,7 @@ const parts = {
     'src/speech/wake.js',
     'src/speech/speech.js',
     'src/speech/tts.js',
+    'src/app/music-player.js',
     'src/app/model-command.js',
     'src/app/assistant.js',
     'src/app/app.js',

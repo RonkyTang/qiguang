@@ -93,7 +93,7 @@ function createResidentUI() {
       return true;
     },
   });
-  const ui = { prefs, update, project, sound, setFocused, setRosterHud: null, onChange: null, onFocus: null, onPreviewVoice: null };
+  const ui = { prefs, update, project, sound, setFocused, setRosterHud: null, openSettings: null, onChange: null, onFocus: null, onPreviewVoice: null };
   const gear = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
     <path d="M9.9 2h4.2l.65 2.6 1.85 1.07 2.6-.75 2.1 3.65-1.9 1.92v3.02l1.9 1.92-2.1 3.65-2.6-.75-1.85 1.07-.65 2.6H9.9l-.65-2.6-1.85-1.07-2.6.75-2.1-3.65 1.9-1.92v-3.02L2.7 8.57l2.1-3.65 2.6.75L9.25 4.6Z"/><circle cx="12" cy="12" r="3.45"/></svg>`;
   $('.top .actions').insertAdjacentHTML(
@@ -148,6 +148,7 @@ function createResidentUI() {
         <button type="button" role="tab" id="residentPetsTab" aria-selected="false" aria-controls="residentPetsPage">宠物管理</button>
         <button type="button" role="tab" id="residentVoiceTab" aria-selected="false" aria-controls="residentVoicePage">语音设置</button>
         <button type="button" role="tab" id="residentModelTab" aria-selected="false" aria-controls="residentModelPage">大模型配置</button>
+        <button type="button" role="tab" id="residentAuthTab" aria-selected="false" aria-controls="residentAuthPage">第三方授权</button>
       </nav>
       <div class="dbody">
         <div id="residentGeneralPage" role="tabpanel" aria-labelledby="residentGeneralTab">
@@ -222,6 +223,77 @@ function createResidentUI() {
           <div class="modelActions"><button type="button" id="modelSave">保存配置</button><button type="button" id="modelTest">测试连接</button><button type="button" id="modelClearKey" hidden>清空密钥</button></div>
           <p id="modelNotice" role="status" aria-live="polite"></p>
         </section>
+        <section id="residentAuthPage" role="tabpanel" aria-labelledby="residentAuthTab" hidden>
+          <div class="authCard">
+            <div class="authCardHead">
+              <div class="authBrand">
+                <span class="authLogo authLogoQQ" aria-hidden="true">${icon('Music2')}</span>
+                <div>
+                  <h3>QQ 音乐</h3>
+                  <small>接入开源 qq-music-api，支持 AI 语音点歌与客厅双 HomePod Mini 播放</small>
+                </div>
+              </div>
+              <span id="qqAuthBadge" class="authBadge" data-state="checking">检查中…</span>
+            </div>
+            <p class="authDesc">扫码登录后可解锁个人每日 30 首、我喜欢的音乐、猜你喜欢及更高音质；登录会话仅加密保存在本机，不会回传明文凭证。</p>
+            <div id="qqAuthAccount" class="authAccount" hidden>
+              <div class="authAvatarWrap">
+                <img id="qqAuthAvatar" alt="QQ 音乐头像" hidden>
+                <span id="qqAuthAvatarFallback" aria-hidden="true">${icon('Music2')}</span>
+              </div>
+              <div class="authAccountInfo">
+                <strong id="qqAuthNick">QQ 音乐用户</strong>
+                <small id="qqAuthVip">已授权登录</small>
+              </div>
+              <div class="authAccountBtns">
+                <button type="button" id="qqAuthRefresh" class="rosterGhostBtn">刷新状态</button>
+                <button type="button" id="qqAuthLogout" class="rosterGhostBtn authDangerBtn">退出登录</button>
+              </div>
+            </div>
+            <div id="qqAuthLoginBox" class="authLoginBox">
+              <div class="residentRow authChannelRow">
+                <span>扫码方式</span>
+                <div class="residentOptions" id="qqAuthChannels" role="radiogroup" aria-label="QQ 音乐扫码通道">
+                  <label><input type="radio" name="qqAuthChannel" value="qqmusic" checked><span>QQ 音乐 App</span></label>
+                  <label><input type="radio" name="qqAuthChannel" value="wechat"><span>微信</span></label>
+                  <label><input type="radio" name="qqAuthChannel" value="qq"><span>手机 QQ</span></label>
+                </div>
+              </div>
+              <div class="authActions">
+                <button type="button" id="qqQrStartBtn" class="authPrimaryBtn">获取登录二维码</button>
+                <button type="button" id="qqQrCancelBtn" class="rosterGhostBtn" hidden>取消扫码</button>
+                <button type="button" id="qqAuthCheckBtn" class="rosterGhostBtn">刷新状态</button>
+              </div>
+              <div id="qqQrStage" class="authQrStage" hidden>
+                <div class="authQrPaper"><img id="qqQrImg" alt="QQ 音乐登录二维码"></div>
+                <div class="authQrMeta">
+                  <strong id="qqQrStatus">等待扫码…</strong>
+                  <small id="qqQrHint">请打开对应 App 扫描二维码并在手机上确认授权</small>
+                </div>
+              </div>
+            </div>
+            <div class="residentRow residentVoiceRow authQualityRow">
+              <span>首选播放音质</span>
+              <div class="ttsVoicePick">
+                <select id="qqAuthQuality" aria-label="QQ 音乐播放音质">
+                  <option value="best">最高可用（FLAC / 320K / 128K）</option>
+                  <option value="320">320K 高品质</option>
+                  <option value="128">128K 标准</option>
+                  <option value="m4a">M4A 省流</option>
+                </select>
+              </div>
+            </div>
+            <details id="qqAuthAdvanced" class="authAdvanced">
+              <summary>高级设置：自定义 qq-music-api 服务地址${icon('ChevronDown')}</summary>
+              <div class="authAdvancedBody">
+                <label class="residentRow"><span>使用外部 qq-music-api 服务<small>默认使用栖光内置的 Docker 容器服务，无需额外配置。</small></span><input type="checkbox" role="switch" id="qqUseCustomEndpoint"></label>
+                <label class="modelField">外部服务地址<input id="qqCustomEndpoint" type="url" placeholder="例如 http://127.0.0.1:3200" spellcheck="false"></label>
+                <div class="authActions"><button type="button" id="qqSaveEndpointBtn" class="rosterGhostBtn">保存并测试连接</button></div>
+              </div>
+            </details>
+            <p id="qqAuthNotice" class="authNotice" role="status" aria-live="polite"></p>
+          </div>
+        </section>
       </div>
     </dialog>`,
   );
@@ -234,12 +306,14 @@ function createResidentUI() {
     peoplePage = $('#residentPeoplePage'),
     petsPage = $('#residentPetsPage'),
     voicePage = $('#residentVoicePage'),
-    modelPage = $('#residentModelPage');
+    modelPage = $('#residentModelPage'),
+    authPage = $('#residentAuthPage');
   const generalTab = $('#residentGeneralTab'),
     peopleTab = $('#residentPeopleTab'),
     petsTab = $('#residentPetsTab'),
     voiceTab = $('#residentVoiceTab'),
-    modelTab = $('#residentModelTab');
+    modelTab = $('#residentModelTab'),
+    authTab = $('#residentAuthTab');
   const clearKeyBtn = $('#modelClearKey');
   let keyCleared = false;
   let editingResId = null;
@@ -681,6 +755,269 @@ function createResidentUI() {
     });
   }
 
+  // Third-party Authorization: QQ Music QR login & settings controller
+  const qqVipLabel = {
+    super: '超级会员 · 已授权',
+    green: '绿钻会员 · 已授权',
+    free: '普通账号 · 已授权',
+    unknown: '已授权登录',
+  };
+  const qqChannelNames = { qqmusic: 'QQ 音乐 App', wechat: '微信', qq: '手机 QQ' };
+  let qqQrKey = '';
+  let qqQrPollGen = 0;
+  let qqQrTimer = 0;
+  let qqQrAbort = null;
+
+  function stopQqQrPoll({ cancelRemote = false } = {}) {
+    qqQrPollGen++;
+    if (qqQrTimer) {
+      clearTimeout(qqQrTimer);
+      qqQrTimer = 0;
+    }
+    qqQrAbort?.abort();
+    qqQrAbort = null;
+    const keyToCancel = qqQrKey;
+    qqQrKey = '';
+    $('#qqQrStage').hidden = true;
+    $('#qqQrCancelBtn').hidden = true;
+    $('#qqQrStartBtn').disabled = false;
+    $('#qqQrStartBtn').textContent = '获取登录二维码';
+    if (cancelRemote && keyToCancel && location.protocol.startsWith('http')) {
+      fetch('/api/music/qr/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: keyToCancel }),
+      }).catch(() => {});
+    }
+  }
+
+  function paintQqAuthStatus(data) {
+    const badge = $('#qqAuthBadge');
+    const accountBox = $('#qqAuthAccount');
+    const loginBox = $('#qqAuthLoginBox');
+    const noticeEl = $('#qqAuthNotice');
+    if (data?.settings) {
+      if (data.settings.quality) $('#qqAuthQuality').value = data.settings.quality;
+      $('#qqUseCustomEndpoint').checked = !!data.settings.useCustomEndpoint;
+      $('#qqCustomEndpoint').value = data.settings.customEndpoint || '';
+      $('#qqCustomEndpoint').disabled = !data.settings.useCustomEndpoint;
+    }
+    if (!data?.serviceAvailable) {
+      badge.dataset.state = 'offline';
+      badge.textContent = '服务未就绪';
+      accountBox.hidden = true;
+      loginBox.hidden = false;
+      $('#qqQrStartBtn').disabled = true;
+      noticeEl.textContent = data?.error || 'QQ 音乐容器暂未就绪，请稍候点击刷新状态。';
+      return;
+    }
+    const availableChannels = Array.isArray(data.channels) && data.channels.length ? data.channels : ['qqmusic', 'wechat', 'qq'];
+    let anyChecked = false;
+    for (const input of dialog.querySelectorAll('input[name="qqAuthChannel"]')) {
+      const supported = availableChannels.includes(input.value);
+      input.disabled = !supported;
+      if (!supported && input.checked) input.checked = false;
+      if (input.checked) anyChecked = true;
+    }
+    if (!anyChecked) {
+      const first = dialog.querySelector(`input[name="qqAuthChannel"][value="${availableChannels[0]}"]`);
+      if (first) first.checked = true;
+    }
+    if (data.loggedIn && data.profile) {
+      stopQqQrPoll({ cancelRemote: false });
+      badge.dataset.state = 'ok';
+      badge.textContent =
+        data.profile.vipLevel === 'super'
+          ? '已登录 · 超级会员'
+          : data.profile.vipLevel === 'green'
+            ? '已登录 · 绿钻'
+            : '已登录';
+      $('#qqAuthNick').textContent = data.profile.nick || 'QQ 音乐用户';
+      $('#qqAuthVip').textContent = qqVipLabel[data.profile.vipLevel] || '已授权登录';
+      const img = $('#qqAuthAvatar');
+      const fb = $('#qqAuthAvatarFallback');
+      if (data.profile.hasAvatar && data.profile.avatarUrl) {
+        img.src = `${data.profile.avatarUrl}?t=${Date.now()}`;
+        img.hidden = false;
+        fb.hidden = true;
+        img.onerror = () => {
+          img.hidden = true;
+          fb.hidden = false;
+        };
+      } else {
+        img.hidden = true;
+        fb.hidden = false;
+      }
+      accountBox.hidden = false;
+      loginBox.hidden = true;
+    } else {
+      badge.dataset.state = 'idle';
+      badge.textContent = '未登录';
+      accountBox.hidden = true;
+      loginBox.hidden = false;
+      $('#qqQrStartBtn').disabled = false;
+    }
+  }
+
+  async function refreshQqAuthStatus({ silent = false } = {}) {
+    if (!location.protocol.startsWith('http')) {
+      paintQqAuthStatus({ serviceAvailable: false, error: '离线静态预览模式不支持 QQ 音乐授权，请使用 Docker 服务访问。' });
+      return null;
+    }
+    if (!silent) {
+      $('#qqAuthBadge').dataset.state = 'checking';
+      $('#qqAuthBadge').textContent = '检查中…';
+    }
+    try {
+      const resp = await fetch('/api/music/status', { cache: 'no-store' });
+      const data = await resp.json().catch(() => ({}));
+      paintQqAuthStatus(data);
+      if (!silent && data.serviceAvailable && !data.loggedIn) $('#qqAuthNotice').textContent = '';
+      window.qiguangMusic?.applyStatus?.(data);
+      return data;
+    } catch {
+      paintQqAuthStatus({ serviceAvailable: false, error: '无法连接栖光后端音乐代理。' });
+      return null;
+    }
+  }
+
+  async function startQqQrLogin() {
+    stopQqQrPoll({ cancelRemote: true });
+    const selected = dialog.querySelector('input[name="qqAuthChannel"]:checked')?.value || 'qqmusic';
+    const startBtn = $('#qqQrStartBtn');
+    const noticeEl = $('#qqAuthNotice');
+    startBtn.disabled = true;
+    startBtn.textContent = '正在生成二维码…';
+    noticeEl.textContent = '';
+    const gen = ++qqQrPollGen;
+    try {
+      const resp = await fetch('/api/music/qr/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channel: selected }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (gen !== qqQrPollGen) return;
+      if (!resp.ok || !data.ok || !data.qrimg || !data.key) {
+        throw new Error(data.error || '获取登录二维码失败，请稍后重试。');
+      }
+      qqQrKey = data.key;
+      $('#qqQrImg').src = data.qrimg;
+      $('#qqQrStatus').textContent = '等待扫码…';
+      $('#qqQrHint').textContent = `请打开「${qqChannelNames[selected] || selected}」扫描二维码并在手机上确认`;
+      $('#qqQrStage').hidden = false;
+      $('#qqQrCancelBtn').hidden = false;
+      startBtn.disabled = false;
+      startBtn.textContent = '刷新二维码';
+
+      const poll = async () => {
+        if (gen !== qqQrPollGen || !qqQrKey) return;
+        const controller = (qqQrAbort = new AbortController());
+        try {
+          const r = await fetch(`/api/music/qr/check?key=${encodeURIComponent(qqQrKey)}`, {
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          const resData = await r.json().catch(() => ({}));
+          if (gen !== qqQrPollGen) return;
+          if (resData.code === 803 && resData.loggedIn) {
+            stopQqQrPoll({ cancelRemote: false });
+            noticeEl.textContent = 'QQ 音乐授权登录成功！现在可以直接向小栖点歌了。';
+            await refreshQqAuthStatus({ silent: true });
+            return;
+          }
+          if (resData.code === 802) {
+            $('#qqQrStatus').textContent = '已扫码，请在手机端确认登录…';
+            qqQrTimer = setTimeout(poll, 1200);
+            return;
+          }
+          if (resData.code === 801) {
+            $('#qqQrStatus').textContent = '等待扫码…';
+            qqQrTimer = setTimeout(poll, 1800);
+            return;
+          }
+          stopQqQrPoll({ cancelRemote: false });
+          noticeEl.textContent = resData.message || resData.error || '二维码已失效，请重新获取。';
+        } catch (err) {
+          if (err?.name === 'AbortError' || gen !== qqQrPollGen) return;
+          qqQrTimer = setTimeout(poll, 2200);
+        }
+      };
+      qqQrTimer = setTimeout(poll, 1400);
+    } catch (error) {
+      if (gen !== qqQrPollGen) return;
+      startBtn.disabled = false;
+      startBtn.textContent = '获取登录二维码';
+      noticeEl.textContent = error.message || '无法获取登录二维码。';
+    }
+  }
+
+  $('#qqQrStartBtn').onclick = startQqQrLogin;
+  $('#qqQrCancelBtn').onclick = () => {
+    stopQqQrPoll({ cancelRemote: true });
+    $('#qqAuthNotice').textContent = '已取消本次扫码。';
+  };
+  $('#qqAuthCheckBtn').onclick = () => refreshQqAuthStatus();
+  $('#qqAuthRefresh').onclick = () => refreshQqAuthStatus();
+  $('#qqAuthLogout').onclick = async () => {
+    const btn = $('#qqAuthLogout');
+    btn.disabled = true;
+    try {
+      await fetch('/api/music/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      $('#qqAuthNotice').textContent = '已退出 QQ 音乐授权登录。';
+      await refreshQqAuthStatus({ silent: true });
+    } catch {
+      $('#qqAuthNotice').textContent = '退出登录失败，请稍后重试。';
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  $('#qqAuthChannels').onchange = () => {
+    if (qqQrKey) startQqQrLogin();
+  };
+  $('#qqAuthQuality').onchange = async (e) => {
+    try {
+      const resp = await fetch('/api/music/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quality: e.target.value }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || '保存音质失败');
+      $('#qqAuthNotice').textContent = '播放音质偏好已保存。';
+      window.qiguangMusic?.refreshStatus?.();
+    } catch (err) {
+      $('#qqAuthNotice').textContent = err.message || '保存失败。';
+    }
+  };
+  $('#qqUseCustomEndpoint').onchange = (e) => {
+    $('#qqCustomEndpoint').disabled = !e.target.checked;
+  };
+  $('#qqSaveEndpointBtn').onclick = async () => {
+    const btn = $('#qqSaveEndpointBtn');
+    const useCustomEndpoint = $('#qqUseCustomEndpoint').checked;
+    const customEndpoint = $('#qqCustomEndpoint').value.trim();
+    btn.disabled = true;
+    $('#qqAuthNotice').textContent = '正在保存并测试连接…';
+    try {
+      const resp = await fetch('/api/music/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ useCustomEndpoint, customEndpoint }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || '保存失败');
+      const status = await refreshQqAuthStatus({ silent: true });
+      $('#qqAuthNotice').textContent = status?.serviceAvailable
+        ? '服务地址已保存并连接成功。'
+        : status?.error || '已保存，但暂时无法连接到该地址。';
+    } catch (err) {
+      $('#qqAuthNotice').textContent = err.message || '保存失败。';
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
   async function showSettingsPage(page = 'general') {
     const tab = page === true ? 'model' : page === false ? 'general' : page;
     const pages = {
@@ -689,12 +1026,14 @@ function createResidentUI() {
       pets: [petsPage, petsTab],
       voice: [voicePage, voiceTab],
       model: [modelPage, modelTab],
+      auth: [authPage, authTab],
     };
     for (const [key, [el, btn]] of Object.entries(pages)) {
       el.hidden = key !== tab;
       btn.setAttribute('aria-selected', String(key === tab));
     }
     if (tab !== 'people') stopResidentPreview();
+    if (tab !== 'auth') stopQqQrPoll({ cancelRemote: true });
     if (tab === 'people') {
       $('#peopleNotice').textContent = '';
       $('#rosterResForm').hidden = true;
@@ -706,6 +1045,9 @@ function createResidentUI() {
     } else if (tab === 'model') {
       await modelCommand.ready();
       paintModelForm(modelCommand.settings());
+    } else if (tab === 'auth') {
+      $('#qqAuthNotice').textContent = '';
+      await refreshQqAuthStatus();
     }
   }
   generalTab.onclick = () => showSettingsPage('general');
@@ -713,6 +1055,7 @@ function createResidentUI() {
   petsTab.onclick = () => showSettingsPage('pets');
   voiceTab.onclick = () => showSettingsPage('voice');
   modelTab.onclick = () => showSettingsPage('model');
+  authTab.onclick = () => showSettingsPage('auth');
   $('#modelApiKey').oninput = () => {
     if ($('#modelApiKey').value) keyCleared = false;
   };
@@ -760,20 +1103,23 @@ function createResidentUI() {
     }
   };
   $('#ttsPreview').onclick = () => ui.onPreviewVoice?.(prefs.ttsVoice, prefs.ttsSpeed);
-  settings.onclick = () => {
-    showSettingsPage(false);
+  function openSettings(tab = 'general') {
+    showSettingsPage(tab);
     $('#modelNotice').textContent = '';
     notice.textContent = '';
     daily.open = false;
     dialog.classList.remove('residentClosing');
     closing = false;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
-  };
+  }
+  ui.openSettings = openSettings;
+  settings.onclick = () => openSettings('general');
   let closing = false;
   function closeDrawer() {
     if (!dialog.open || closing) return;
     stopResidentPreview();
+    stopQqQrPoll({ cancelRemote: true });
     closing = true;
     dialog.classList.add('residentClosing');
     const finish = () => { if (!dialog.open) return; dialog.close(); dialog.classList.remove('residentClosing'); closing = false; };

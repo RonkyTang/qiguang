@@ -40,7 +40,8 @@
 - **操作不劫持镜头**：点击设备卡片开关、全屋灯控或窗帘开关时只执行操作，**不得自动切换或打断用户当前视角**；只有显式点击房间名称/户型图/抬头看灯/窗帘近景/「找我」/「找灿灿」时才移动镜头。
 - **单句语音交互体验**：右下角流光球点击开始聆听，说完停顿后自动发送并关闭麦克风；仅确认后的最终识别结果（`isFinal`）可执行指令，中间态草稿（`#draft`）永不直接触发设备变更。
 - **模型指令设置**：自然语言设备指令统一经用户配置的 OpenAI-compatible / DeepSeek Chat Completions 模型解析；模型配置与人物偏好统一落入 web 容器 SQLite（`/app/data/qiguang.sqlite`），API Key 仅保存在 SQLite 中，`GET /api/config` 只返回 `hasApiKey` 布尔值，不回传明文密钥。模型请求由 `server/serve.cjs`（`/api/model/chat` + `server/model-proxy.cjs`）代发以规避浏览器 CORS。**默认关闭思考模式**：DeepSeek 接口/模型使用官方 `thinking: { type: "disabled" }`（见 DeepSeek 思考模式指南），其他 OpenAI 兼容模型使用 `reasoning_effort: "none"`（遇 HTTP 400 不支持参数时自动降级重试）。模型输出必须限制为已知设备/动作（含 `客餐厅灯带` 精确匹配、禁止单条混用窗帘与灯具、音响仅 `on/off`）并经 `machine.submitAction` 校验；自动演示 `walk`、设备弹窗滑块/关闭按钮与追问快捷按钮直接走本地确定性执行，不依赖外部模型。
-- **设置面板**：右侧加宽抽屉，具备常规设置与模型配置两个页面；SQLite 异步加载偏好后须同步刷新界面控件与音效；支持键盘关闭、窄屏与 `prefers-reduced-motion`。
+- **QQ 音乐接入与 AI 语音点歌**：新增内网 Docker 容器 `qqmusic`（`music/Dockerfile` + `music/entrypoint.sh`，固定安装 `@yakult-green-tea/qq-music-api@3.3.9`，不暴露宿主机端口，挂载持久化卷 `qqmusic-state:/app/.auth-state` 自动生成并保存 `QQ_SESSION_SECRET`）；`server/music-proxy.cjs` 提供全套同源 `/api/music/*` 代理（含扫码登录 `qqmusic`/`wechat`/`qq`、SQLite `scope: 'music'` 会话持久化与脱敏、短时随机 `sid` 令牌 + 官方 CDN 白名单防 SSRF 的 Range 音频流转发与封面代理）；设置抽屉新增第 6 个「第三方授权」页签；`src/app/music-player.js` 通过 `HTMLAudioElement` 与客厅双白色 HomePod Mini、全双工语音打断（WebRTC AEC + `musicDuck`）及场景内可折叠「正在播放」悬浮条联动；`model-command.js` 新增 `kind: "music"` 动作与 `context.music` 实时快照。
+- **设置面板**：右侧半屏抽屉，具备常规设置、人物管理、宠物管理、语音设置、大模型配置与第三方授权 6 个页签；SQLite 异步加载偏好后须同步刷新界面控件与音效；支持键盘关闭、窄屏与 `prefers-reduced-motion`。
 - **仓库整洁度**：根目录保持精简（仅保留文档、许可证、启动脚本与容器/项目根配置），源码、素材、烘焙工具、服务端、脚本、构建产物、多语言文档与测试一律按目录归类，禁止把新文件散落到根目录。
 
 ---
@@ -90,7 +91,7 @@ qiguang/
 1. **`.gitignore` 路径锚定（防止截图丢失）**
    - 忽略根目录测试截图必须写 **`/screenshots/`**，严禁写成 `screenshots/`，否则会连带忽略 `docs/screenshots/`，导致 GitHub README 图片全部 404。
 2. **`.dockerignore` 白名单同步**
-   - `.dockerignore` 采用 `*` + 显式放行（`!server/`、`!server/serve.cjs`、`!server/config-db.cjs`、`!server/model-proxy.cjs`、`!dist/`、`!dist/栖光-实景住宅.html`、`!voice/`、`!voice/README.md`、`!voice/asr-route.cjs`、`!voice/tts-route.cjs`、`!voice/opencc/`、`!voice/opencc/**`）。
+   - `.dockerignore` 采用 `*` + 显式放行（`!server/`、`!server/serve.cjs`、`!server/config-db.cjs`、`!server/model-proxy.cjs`、`!server/music-proxy.cjs`、`!dist/`、`!dist/栖光-实景住宅.html`、`!voice/`、`!voice/README.md`、`!voice/asr-route.cjs`、`!voice/tts-route.cjs`、`!voice/opencc/`、`!voice/opencc/**`）。
    - 严禁随意添加通配排除覆盖 `Dockerfile` 需要的文件；若 `Dockerfile` 新增 `COPY` 条目，必须同步在 `.dockerignore` 中加 `!` 放行。
 3. **本机安全与网络隔离边界**
    - `compose.yaml` 中 `web`、`asr` 与 `tts` 保持 `read_only: true`、`cap_drop: [ALL]`、`no-new-privileges:true`；`asr` 与 `tts` 仅挂载内部网络 `voice`（`internal: true`），严禁暴露到宿主机端口。

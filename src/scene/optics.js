@@ -102,6 +102,7 @@ let ac = null,
   musicDucked = false;
 function musicDuck(on) {
   musicDucked = !!on;
+  window.qiguangMusic?.duck?.(musicDucked);
   if (!ac || !bus) return;
   bus.gain.setTargetAtTime(musicDucked ? 0.11 : 0.41, ac.currentTime, musicDucked ? 0.06 : 0.14);
 }
@@ -112,7 +113,7 @@ function unlock() {
   } catch {}
 }
 function music(on) {
-  if (!on) {
+  if (!on || window.qiguangMusic?.isExternalActive?.()) {
     clearInterval(beatTimer);
     beatTimer = null;
     if (ac && bus) {

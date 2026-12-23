@@ -297,18 +297,19 @@ function createSmartFixtures(gl) {
   }
 
   function homePodMini(x, y, z, playing, timeSec, phaseOffset = 0) {
-    // Base silicone foot
-    cyl(x, y, z, 0.042, z + 0.008, 0.044, [0.78, 0.78, 0.80], 0, 14, true, false);
-    // Iconic white acoustic-mesh oblate sphere
-    sphere(x, y, z + 0.052, 0.060, 0.060, 0.050, [0.98, 0.98, 0.99], 0.08, 16, 10);
-    // Slightly flat frosted touch top surface with animated glowing ring when playing
+    // Subtle dark-grey base foot ring for crisp contact shadow on light tabletop
+    cyl(x, y, z, 0.044, z + 0.010, 0.046, [0.46, 0.47, 0.50], 0, 16, true, false);
+    // Iconic white woven-mesh oblate sphere (clearly distinct silhouette)
+    sphere(x, y, z + 0.056, 0.064, 0.064, 0.052, [0.97, 0.97, 0.99], 0.08, 18, 12);
+    // Thin chamfered top bezel ring + backlit glass touch surface
+    cyl(x, y, z + 0.100, 0.040, z + 0.106, 0.038, [0.76, 0.77, 0.81], 0, 16, false, true);
     const pulse = 0.5 + 0.5 * sin(timeSec * 3.4 + phaseOffset);
     const topCol = playing
-      ? [0.72 + 0.26 * pulse, 0.64 + 0.26 * cos(timeSec * 2.5 + phaseOffset), 1.0]
-      : [0.91, 0.92, 0.95];
-    cyl(x, y, z + 0.096, 0.034, z + 0.103, 0.032, topCol, playing ? 1.0 : 0.06, 14, false, true);
+      ? [0.70 + 0.28 * pulse, 0.62 + 0.28 * cos(timeSec * 2.5 + phaseOffset), 1.0]
+      : [0.94, 0.95, 0.98];
+    cyl(x, y, z + 0.105, 0.033, z + 0.110, 0.032, topCol, playing ? 1.0 : 0.12, 16, false, true);
     if (playing) {
-      cyl(x, y, z + 0.102, 0.042, z + 0.105, 0.040, [0.88, 0.78, 1.0], 0.92, 14, false, true);
+      cyl(x, y, z + 0.109, 0.043, z + 0.112, 0.041, [0.88, 0.76, 1.0], 0.92, 16, false, true);
     }
   }
 
@@ -435,15 +436,15 @@ function createSmartFixtures(gl) {
       box(tvX, yMax + 0.016, cz, 0.016, 0.015, hz, rightC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
     }
 
-    // Dual White HomePod Mini speakers flanking both sides of the living room sofa
+    // Dual White HomePod Mini speakers flanking both sides of the living room sofa (exact tabletop height z = 0.646)
     const musicOn = !!(dev[11] || 0);
-    // North-side minimalist matching pedestal table (matches south side table height z = 0.595)
-    cyl(5.44, 1.73, 0.005, 0.14, 0.025, 0.14, [0.88, 0.86, 0.82], 0, 14, true, true);
-    cyl(5.44, 1.73, 0.025, 0.022, 0.568, 0.022, [0.86, 0.84, 0.80], 0, 10, false, false);
-    cyl(5.44, 1.73, 0.568, 0.165, 0.595, 0.165, [0.95, 0.94, 0.91], 0, 16, true, true);
-    // HomePod Mini #1 (North side of sofa) & HomePod Mini #2 (South side table)
-    homePodMini(5.44, 1.73, 0.595, musicOn, timeSec, 0);
-    homePodMini(5.84, 4.78, 0.595, musicOn, timeSec, 1.6);
+    // North-side minimalist matching pedestal table (z = 0..0.646, aligned with south side table)
+    cyl(5.96, 1.72, 0.005, 0.115, 0.025, 0.115, [0.84, 0.74, 0.58], 0, 14, true, true);
+    cyl(5.96, 1.72, 0.025, 0.022, 0.616, 0.022, [0.82, 0.72, 0.56], 0, 10, false, false);
+    cyl(5.96, 1.72, 0.616, 0.132, 0.646, 0.132, [0.95, 0.94, 0.91], 0, 16, true, true);
+    // HomePod Mini #1 (North side of sofa) & HomePod Mini #2 (South side table clear east corner, beside tissue box)
+    homePodMini(5.96, 1.72, 0.646, musicOn, timeSec, 0);
+    homePodMini(6.00, 4.81, 0.646, musicOn, timeSec, 1.6);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, ptr), gl.DYNAMIC_DRAW);

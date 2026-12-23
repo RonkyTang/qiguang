@@ -567,7 +567,7 @@ label.residentRow,
 .residentTabs button { padding:10px 14px; color:#c4c0d5; background:transparent; border:0; border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap; font-size:13.5px; }
 .residentTabs button[aria-selected="true"] { color:#e6d9ff; border-bottom-color:var(--violet); font-weight:600; }
 #residentModelPage { max-width:620px; }
-#residentModelPage[hidden], #residentGeneralPage[hidden], #residentVoicePage[hidden], .rosterTabPage[hidden] { display:none; }
+#residentModelPage[hidden], #residentGeneralPage[hidden], #residentVoicePage[hidden], #residentAuthPage[hidden], .rosterTabPage[hidden] { display:none; }
 .modelField { display:grid; gap:7px; margin:12px 0; font-size:13px; color:#c8c4d6; }
 .modelField input { width:100%; min-width:0; color:var(--text); background:#10111b; border:1px solid var(--line); border-radius:11px; padding:10px 13px; outline:none; color-scheme:dark; }
 .rfAgeBadge { float:right; font-size:11.5px; font-weight:600; color:#dfd4ff; }
@@ -1182,6 +1182,280 @@ label.residentRow,
   font-size: 12.5px;
   color: var(--gold);
   min-height: 1.2em;
+}
+
+/* Third-party authorization tab (QQ Music) */
+#residentAuthPage {
+  max-width: 660px;
+}
+.authCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid #ffffff16;
+  background: linear-gradient(160deg, #1b1c2d, #151524);
+}
+.authCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.authBrand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.authBrand h3 {
+  margin: 0 !important;
+  font-size: 15.5px;
+}
+.authBrand small {
+  display: block;
+  margin-top: 2px;
+  color: #a9a8bf;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.authLogo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.authLogoQQ {
+  background: linear-gradient(135deg, #27c57c, #129f5e);
+  color: #fff;
+  box-shadow: 0 6px 18px #18b56c44;
+}
+.authLogo .ico {
+  width: 21px;
+  height: 21px;
+}
+.authBadge {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid #ffffff22;
+  background: #ffffff10;
+  color: #d6d4e6;
+}
+.authBadge[data-state='ok'] {
+  background: #22c55e24;
+  border-color: #22c55e66;
+  color: #86efac;
+}
+.authBadge[data-state='offline'] {
+  background: #ef444422;
+  border-color: #ef444455;
+  color: #fca5a5;
+}
+.authBadge[data-state='idle'] {
+  background: #f59e0b1f;
+  border-color: #f59e0b4f;
+  color: #fde68a;
+}
+.authDesc {
+  margin: 0 !important;
+  font-size: 12.5px;
+  color: #b4b5c9;
+  line-height: 1.55;
+}
+.authAccount {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 13px;
+  background: #10111cb8;
+  border: 1px solid #22c55e33;
+}
+.authAvatarWrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(135deg, #27c57c33, #7c5cff33);
+  border: 1px solid #ffffff22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.authAvatarWrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.authAccountInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.authAccountInfo strong {
+  font-size: 14px;
+  color: #f4f2ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.authAccountInfo small {
+  font-size: 12px;
+  color: #86efac;
+}
+.authAccountBtns,
+.authActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.authPrimaryBtn {
+  border: 1px solid #22c55e66;
+  border-radius: 11px;
+  padding: 9px 16px;
+  background: linear-gradient(135deg, #1fb870, #139356);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.authPrimaryBtn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.authPrimaryBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.authDangerBtn {
+  border-color: #f8717148 !important;
+  color: #fca5a5 !important;
+}
+.authLoginBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #10111c88;
+  border: 1px solid #ffffff12;
+}
+.authChannelRow .residentOptions {
+  width: auto;
+  min-width: 66%;
+}
+.authChannelRow .residentOptions span {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+.authQrStage {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 13px;
+  background: #0d0e17cc;
+  border: 1px solid #c0adff28;
+}
+.authQrPaper {
+  width: 156px;
+  height: 156px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #fff;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.authQrPaper img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.authQrMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.authQrMeta strong {
+  font-size: 14px;
+  color: #eee9ff;
+}
+.authQrMeta small {
+  font-size: 12px;
+  color: #b4b5c9;
+  line-height: 1.5;
+}
+.authQualityRow {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.authAdvanced {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.authAdvanced summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #c8c4da;
+  cursor: pointer;
+  list-style: none;
+}
+.authAdvanced summary::-webkit-details-marker {
+  display: none;
+}
+.authAdvanced summary .ico {
+  width: 15px;
+  transition: transform 0.2s;
+}
+.authAdvanced[open] summary .ico {
+  transform: rotate(180deg);
+}
+.authAdvancedBody {
+  margin-top: 10px;
+}
+.authNotice {
+  margin: 0 !important;
+  min-height: 1.3em;
+  font-size: 12.5px;
+  color: #fde68a !important;
+  line-height: 1.5;
+}
+@media (max-width: 600px) {
+  .authCardHead,
+  .authAccount,
+  .authQrStage {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .authQrStage {
+    align-items: center;
+    text-align: center;
+  }
+  .authChannelRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .authChannelRow .residentOptions {
+    width: 100%;
+  }
 }
 
 /* Comprehensive mobile & small-screen responsive polish */

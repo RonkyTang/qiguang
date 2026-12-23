@@ -13,6 +13,7 @@ const FILES = {
   'festival-decor.js': 'src/scene/festival-decor.js',
   'cases.js': 'src/app/cases.js',
   'app.js': 'src/app/app.js',
+  'music-player.js': 'src/app/music-player.js',
   'model-command.js': 'src/app/model-command.js',
   'assistant.js': 'src/app/assistant.js',
   'weather.js': 'src/app/weather.js',

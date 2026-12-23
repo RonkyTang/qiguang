@@ -16,11 +16,21 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
     networks: [voice]
+  qqmusic:
+    <<: *local
+    build: ./music
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - qqmusic-state:/app/.auth-state
+    networks: [default]
   web:
     <<: *local
     build: .
     ports:
       - "127.0.0.1:8756:8756"
+    environment:
+      - QQ_MUSIC_ENDPOINT=http://qqmusic:3200
     networks: [default, voice]
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -31,9 +41,12 @@ services:
         condition: service_healthy
       tts:
         condition: service_healthy
+      qqmusic:
+        condition: service_started
 networks:
   voice:
     internal: true
 
 volumes:
   qiguang-data:
+  qqmusic-state:

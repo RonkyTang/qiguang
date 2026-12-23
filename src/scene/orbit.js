@@ -904,7 +904,7 @@ const orbitReady = (async function () {
     [7.164, 9.353, 2.715],
     [4.393, 7.888, 1.19],
     [6.524, 7.782, 2.688],
-    [5.84, 4.78, 0.72],
+    [6.00, 4.81, 0.78],
     [3.25, 3.12, 2.72],
     [3.16, 5.66, 2.72],
     [2.04, 7.13, 2.45],
@@ -1394,11 +1394,11 @@ const orbitReady = (async function () {
       airGuest.style.opacity = inside(gx, gy) && ceilings && !view ? 1 : 0;
     }
     // Dual White HomePod Mini speakers on both sides of the living room sofa emit music notes
-    const [nx1, ny1] = project([5.44, 1.73, 0.78]);
+    const [nx1, ny1] = project([5.96, 1.72, 0.82]);
     place(notes, nx1, ny1);
     notes.style.opacity = inside(nx1, ny1) && !view ? 1 : 0;
     if (notes2) {
-      const [nx2, ny2] = project([5.84, 4.78, 0.78]);
+      const [nx2, ny2] = project([6.00, 4.81, 0.82]);
       place(notes2, nx2, ny2);
       notes2.style.opacity = inside(nx2, ny2) && !view ? 1 : 0;
     }

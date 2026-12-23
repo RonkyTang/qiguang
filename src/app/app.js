@@ -1,5 +1,9 @@
 const modelCommand = createModelCommand();
 const tts = createTtsPlayer(() => residentUI.prefs);
+const qiguangMusic = createMusicPlayer();
+window.qiguangMusic = qiguangMusic;
+let activeModalDevice = -1;
+let musicHudRenderedKey = '';
 let lab = machine(),
   showPins = true,
   toastTimer,
@@ -399,7 +403,14 @@ $('#devices').onclick = (e) => {
   if (!button || button.disabled || review || tour) return;
   const i = Number(button.dataset.power),
     on = !!(actorMode() ? residentQueue.planned(i) : lab.s.dev[i]);
-  if (i === 11) unlock();
+  if (i === 11) {
+    unlock();
+    if (on && qiguangMusic.isExternalActive()) {
+      qiguangMusic.pause();
+    } else if (!on && qiguangMusic.hasExternalTrack()) {
+      void qiguangMusic.resume();
+    }
+  }
   const focused = document.activeElement === button;
   directSwitch(i === 11 ? (on ? '暂停音乐' : '播放轻音乐') : (on ? '关闭' : '打开') + Names[i]);
   if (focused) $(`[data-power="${i}"]`)?.focus({ preventScroll: true });
@@ -427,6 +438,9 @@ function renderRoom() {
     cctState = review ? review.afterCct || s.cct : s.cct,
     fanState = review ? review.afterFan || s.fan : s.fan;
   illuminate(d, { cct: cctState, fan: fanState });
+  if ((!s.dev[speakerId] || review) && qiguangMusic.isExternalActive()) {
+    qiguangMusic.pause();
+  }
   music(!!s.dev[speakerId] && !review);
   const runningCount = d.filter((v, i) => v || (isFanLight(i) && (fanState?.[i] || 0) > 0)).length;
   $('#stats').innerHTML = review
@@ -460,7 +474,14 @@ function renderRoom() {
       if (f) return `灯关 · 风扇${f}档`;
       return d[i] ? `${d[i]}% · ${cctState?.[i] ?? 4000}K` : '已关闭';
     }
-    if (i === speakerId) return d[i] ? '双 HomePod · 播放中' : '双 HomePod · 未播放';
+    if (i === speakerId) {
+      const ms = qiguangMusic.getState();
+      if (ms.current) {
+        const prefix = ms.playing ? 'QQ 音乐' : '已暂停';
+        return `${prefix} · ${ms.current.name.slice(0, 10)}`;
+      }
+      return d[i] ? '双 HomePod · 播放中' : '双 HomePod · 未播放';
+    }
     return `${d[i] && isLight(i) ? '亮度 ' : ''}${valueText(i, d[i])}`;
   };
   $('#devices').innerHTML = panels[pageOfDevices]
@@ -707,6 +728,7 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
       },
       devices: Object.fromEntries(Names.map((n, i) => [n, deviceDetailText(i, lab.s)])),
       curtains: Object.fromEntries(curtainRooms.map((n, i) => [n + '窗帘', valueText(Names.length + i, lab.s.curtains[i])])),
+      music: qiguangMusic.getContext(Boolean(lab.s.dev[speakerId]) && !qiguangMusic.isExternalActive()),
       role: lab.s.role ? 'guest' : 'owner',
       pendingQuestion: lab.s.ask,
       residents: liveResidents,
@@ -811,6 +833,26 @@ async function say(t, auto = false, { fromVoice = false, lang: hintLang } = {}) 
     }
     let lastEvent = null;
     for (const action of result.actions) {
+      if (action.kind === 'music') {
+        const musicNote = await executeMusicAction(action, activeLang);
+        if (musicNote) {
+          if (musicNote.override || !result.reply) {
+            assistant.update(pending, musicNote.text);
+            if (!spokeReply || musicNote.speak) {
+              tts.speak(musicNote.text, { lang: activeLang });
+              spokeReply = true;
+            }
+          } else {
+            const combined = `${result.reply}\n${musicNote.text}`;
+            assistant.update(pending, combined);
+            if (musicNote.speak) {
+              tts.speak(musicNote.text, { lang: activeLang });
+              spokeReply = true;
+            }
+          }
+        }
+        continue;
+      }
       if (action.kind === 'festival') {
         if (action.op === 'preview' && action.theme) {
           festivalPreviewLabel = action.label || '';
@@ -931,6 +973,7 @@ function showSteps(e) {
   );
 }
 modal.onclose = () => {
+  activeModalDevice = -1;
   modal.classList.remove('adjust', 'mapOpen');
   illuminate(review ? review.after : lab.s.dev, {
     cct: review ? review.afterCct || lab.s.cct : lab.s.cct,
@@ -964,9 +1007,271 @@ function switchIdentity() {
   );
 }
 $('#who').onclick = switchIdentity;
+function formatMusicFeedback(key, params = {}, lang = 'zh') {
+  const { name = '', singers = '', label = '', vol = 70, err = '' } = params;
+  const trackText = singers ? `${singers} 的《${name}》` : `《${name}》`;
+  const trackEn = singers ? `"${name}" by ${singers}` : `"${name}"`;
+  const table = {
+    zh: {
+      playing: `正在通过客厅双 HomePod Mini 播放 ${trackText}。`,
+      preview: `正在播放 ${trackText}（当前为试听片段，在「设置 → 第三方授权」登录 QQ 音乐会员可解锁完整版）。`,
+      replaced: `原版暂不可播，已为你切换可播版本：${trackText}。`,
+      needLogin: err || '请先打开右上角设置，在「第三方授权」中扫码登录 QQ 音乐。',
+      failed: err || '暂时无法播放该歌曲，请稍后再试或换一首。',
+      paused: '已暂停音乐播放。',
+      stopped: '已停止播放 QQ 音乐。',
+      resumed: `继续为你播放 ${trackText}。`,
+      volume: `已将音乐音量调至 ${vol}%。`,
+      modeOne: '已切换为单曲循环。',
+      modeList: '已切换为列表循环。',
+      recommend: label ? `正在为你播放 QQ 音乐「${label}」：${trackText}。` : `正在为你播放 ${trackText}。`,
+    },
+    en: {
+      playing: `Now playing ${trackEn} on the living room HomePod Minis.`,
+      preview: `Playing a preview of ${trackEn}. Sign in to QQ Music under Settings → Third-Party Auth for full tracks.`,
+      replaced: `Switched to a playable version of ${trackEn}.`,
+      needLogin: 'Please sign in to QQ Music first under Settings → Third-Party Auth.',
+      failed: err || 'Unable to play that track right now. Please try another song.',
+      paused: 'Music paused.',
+      stopped: 'Music stopped.',
+      resumed: `Resuming ${trackEn}.`,
+      volume: `Music volume set to ${vol}%.`,
+      modeOne: 'Switched to repeat one.',
+      modeList: 'Switched to list loop.',
+      recommend: `Playing ${trackEn} from QQ Music.`,
+    },
+    ja: {
+      playing: `リビングの HomePod Mini で「${name}」（${singers}）を再生しています。`,
+      preview: `「${name}」の試聴版を再生中です。フル再生は設定の「第三方授权」からログインしてください。`,
+      replaced: `再生可能なバージョンの「${name}」に切り替えました。`,
+      needLogin: '先に設定の「第三方授权」で QQ Music にログインしてください。',
+      failed: err || '現在この曲を再生できませんでした。別の曲をお試しください。',
+      paused: '音楽を一時停止しました。',
+      stopped: '音楽を停止しました。',
+      resumed: `「${name}」の再生を再開します。`,
+      volume: `音楽の音量を ${vol}% に設定しました。`,
+      modeOne: '1曲リピートに切り替えました。',
+      modeList: 'リストリピートに切り替えました。',
+      recommend: `おすすめから「${name}」を再生します。`,
+    },
+    ko: {
+      playing: `거실 HomePod Mini에서 ${singers}의 "${name}"을(를) 재생하고 있어요.`,
+      preview: `"${name}" 미리듣기를 재생 중이에요. 전체 곡은 설정의 서드파티 인증에서 로그인해 주세요.`,
+      replaced: `재생 가능한 버전의 "${name}"(으)로 전환했어요.`,
+      needLogin: '먼저 설정의 서드파티 인증 탭에서 QQ 뮤직에 로그인해 주세요.',
+      failed: err || '지금은 이 곡을 재생할 수 없어요. 다른 곡으로 시도해 주세요.',
+      paused: '음악을 일시정지했어요.',
+      stopped: '음악 재생을 중지했어요.',
+      resumed: `"${name}" 재생을 이어갈게요.`,
+      volume: `음악 음량을 ${vol}%로 조절했어요.`,
+      modeOne: '한 곡 반복으로 전환했어요.',
+      modeList: '목록 반복으로 전환했어요.',
+      recommend: `추천 목록에서 "${name}"을(를) 재생할게요.`,
+    },
+    fr: {
+      playing: `Lecture de « ${name} » de ${singers} sur les HomePod Mini du salon.`,
+      preview: `Extrait de « ${name} » en cours. Connectez-vous à QQ Music dans les paramètres pour la version complète.`,
+      replaced: `Lecture d’une version disponible de « ${name} ».`,
+      needLogin: 'Veuillez d’abord vous connecter à QQ Music dans Paramètres → Autorisations tierces.',
+      failed: err || 'Impossible de lire ce titre pour le moment.',
+      paused: 'Musique mise en pause.',
+      stopped: 'Musique arrêtée.',
+      resumed: `Reprise de « ${name} ».`,
+      volume: `Volume musical réglé sur ${vol}%.`,
+      modeOne: 'Mode répétition d’un titre activé.',
+      modeList: 'Mode lecture en boucle activé.',
+      recommend: `Lecture de « ${name} » depuis vos recommandations.`,
+    },
+  };
+  return (table[lang] || table.zh)[key] || table.zh[key] || '';
+}
+
+function setSpeakerPowerImmediate(on) {
+  const next = on ? 1 : 0;
+  if (lab.s.dev[speakerId] !== next) {
+    lab.s.dev[speakerId] = next;
+    renderRoom();
+  }
+}
+
+async function executeMusicAction(action, lang = 'zh') {
+  unlock();
+  if (action.op === 'play') {
+    const res = await qiguangMusic.playQuery(action.query, { song: action.song, artist: action.artist });
+    if (res.ok && res.track) {
+      setSpeakerPowerImmediate(true);
+      if (res.isPreview) {
+        return { text: formatMusicFeedback('preview', { name: res.track.name, singers: res.track.singerText }, lang), speak: true };
+      }
+      if (res.replaced) {
+        return { text: formatMusicFeedback('replaced', { name: res.track.name, singers: res.track.singerText }, lang), speak: true };
+      }
+      return { text: formatMusicFeedback('playing', { name: res.track.name, singers: res.track.singerText }, lang), speak: false };
+    }
+    if (res.needLogin) {
+      return { text: formatMusicFeedback('needLogin', { err: res.error }, lang), override: true, speak: true };
+    }
+    return { text: formatMusicFeedback('failed', { err: res.error }, lang), override: true, speak: true };
+  }
+  if (action.op === 'recommend') {
+    const res = await qiguangMusic.playRecommend(action.recommend);
+    if (res.ok && res.track) {
+      setSpeakerPowerImmediate(true);
+      const key = res.isPreview ? 'preview' : 'recommend';
+      return {
+        text: formatMusicFeedback(key, { name: res.track.name, singers: res.track.singerText, label: res.recommendLabel }, lang),
+        speak: res.isPreview,
+      };
+    }
+    if (res.needLogin) {
+      return { text: formatMusicFeedback('needLogin', { err: res.error }, lang), override: true, speak: true };
+    }
+    return { text: formatMusicFeedback('failed', { err: res.error }, lang), override: true, speak: true };
+  }
+  if (action.op === 'pause') {
+    qiguangMusic.pause();
+    setSpeakerPowerImmediate(false);
+    return null;
+  }
+  if (action.op === 'stop') {
+    qiguangMusic.stop();
+    setSpeakerPowerImmediate(false);
+    return null;
+  }
+  if (action.op === 'resume') {
+    if (qiguangMusic.hasExternalTrack()) {
+      const res = await qiguangMusic.resume();
+      if (res.ok) setSpeakerPowerImmediate(true);
+    } else {
+      setSpeakerPowerImmediate(true);
+    }
+    return null;
+  }
+  if (action.op === 'next' || action.op === 'prev') {
+    const res = action.op === 'next' ? await qiguangMusic.next() : await qiguangMusic.prev();
+    if (res.ok && res.track) {
+      setSpeakerPowerImmediate(true);
+      return { text: formatMusicFeedback(res.isPreview ? 'preview' : 'playing', { name: res.track.name, singers: res.track.singerText }, lang), speak: false };
+    }
+    return { text: formatMusicFeedback('failed', { err: res.error }, lang), override: true, speak: true };
+  }
+  if (action.op === 'volume') {
+    const cur = Math.round(qiguangMusic.getState().volume * 100);
+    let nextVol = cur;
+    if (action.direction === 'up') nextVol = Math.min(100, cur + 15);
+    else if (action.direction === 'down') nextVol = Math.max(0, cur - 15);
+    else if (Number.isFinite(action.amount)) nextVol = Math.max(0, Math.min(100, action.amount));
+    qiguangMusic.setVolume(nextVol / 100);
+    return { text: formatMusicFeedback('volume', { vol: nextVol }, lang), speak: false };
+  }
+  if (action.op === 'mode') {
+    qiguangMusic.setLoopMode(action.mode);
+    return { text: formatMusicFeedback(action.mode === 'one' ? 'modeOne' : 'modeList', {}, lang), speak: false };
+  }
+  return null;
+}
+
+function renderMusicHud(state) {
+  const hud = $('#musicHud');
+  if (!hud) return;
+  if (!state.current || review || tour) {
+    hud.hidden = true;
+    musicHudRenderedKey = '';
+    return;
+  }
+  hud.hidden = false;
+  hud.classList.toggle('collapsed', !!state.collapsed);
+  const key = [
+    state.current.mid,
+    state.current.name,
+    state.playing ? 1 : 0,
+    state.loading ? 1 : 0,
+    state.current.isPreview ? 1 : 0,
+    state.collapsed ? 1 : 0,
+    state.queue.length,
+  ].join('|');
+  if (key === musicHudRenderedKey) return;
+  musicHudRenderedKey = key;
+
+  const coverHtml = state.current.coverUrl
+    ? `<img src="${escapeHTML(state.current.coverUrl)}" alt="">`
+    : icon('Music2');
+  const tagHtml = state.current.isPreview ? '<span class="mhTag">试听</span>' : '';
+  if (state.collapsed) {
+    hud.innerHTML = `<button type="button" class="mhCoverBtn" data-mh="expand" title="展开正在播放：${escapeHTML(state.current.name)}">${coverHtml}</button><div class="mhBtns"><button type="button" data-mh="toggle" aria-label="${state.playing ? '暂停' : '播放'}" title="${state.playing ? '暂停' : '播放'}">${state.playing ? icon('Pause') : icon('Play')}</button><button type="button" data-mh="expand" aria-label="展开音乐条" title="展开音乐条">${icon('ChevronRight')}</button></div>`;
+    return;
+  }
+  hud.innerHTML = `<button type="button" class="mhCoverBtn" data-mh="open" title="打开客厅音响播放器">${coverHtml}</button><button type="button" class="mhInfo" data-mh="open" title="点击管理队列与音质"><span class="mhTitle"><span class="mhName">${escapeHTML(state.current.name)}</span>${tagHtml}</span><span class="mhSub">${escapeHTML(state.loading ? '正在缓冲…' : state.current.singerText)}</span></button><div class="mhBtns"><button type="button" data-mh="toggle" aria-label="${state.playing ? '暂停' : '播放'}" title="${state.playing ? '暂停' : '播放'}">${state.playing ? icon('Pause') : icon('Play')}</button>${state.queue.length > 1 ? `<button type="button" data-mh="next" aria-label="下一首" title="下一首">${icon('SkipForward')}</button>` : ''}<button type="button" data-mh="collapse" aria-label="收起播放条" title="收起播放条">${icon('ChevronLeft')}</button></div>`;
+}
+
+$('#musicHud')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-mh]');
+  if (!btn) return;
+  const act = btn.dataset.mh;
+  if (act === 'open') device(speakerId);
+  else if (act === 'collapse') qiguangMusic.setCollapsed(true);
+  else if (act === 'expand') qiguangMusic.setCollapsed(false);
+  else if (act === 'toggle') {
+    const st = qiguangMusic.getState();
+    if (st.playing) {
+      qiguangMusic.pause();
+      setSpeakerPowerImmediate(false);
+    } else {
+      void qiguangMusic.resume().then((r) => {
+        if (r?.ok) setSpeakerPowerImmediate(true);
+      });
+    }
+  } else if (act === 'next') {
+    void qiguangMusic.next().then((r) => {
+      if (r?.ok) setSpeakerPowerImmediate(true);
+    });
+  }
+});
+
+function syncOpenSpeakerModal(state) {
+  if (!modal.open || activeModalDevice !== speakerId) return;
+  const prog = $('#spkProgress');
+  if (prog && document.activeElement !== prog) prog.value = String(Math.round(state.progress * 1000));
+  const curEl = $('#spkCurTime');
+  const durEl = $('#spkDurTime');
+  if (curEl) curEl.textContent = state.currentTimeText;
+  if (durEl) durEl.textContent = state.durationText;
+  const playBtn = $('#spkPlayBtn');
+  if (playBtn) {
+    playBtn.textContent = state.loading ? '缓冲中…' : state.playing ? '暂停' : '播放';
+  }
+  const titleEl = $('#spkTrackTitle');
+  const subEl = $('#spkTrackSub');
+  if (titleEl && state.current) {
+    titleEl.textContent = state.current.name + (state.current.isPreview ? '（试听）' : '');
+  }
+  if (subEl && state.current) {
+    const meta = [state.current.singerText, state.current.album, state.current.quality ? String(state.current.quality).toUpperCase() : ''].filter(Boolean).join(' · ');
+    subEl.textContent = meta;
+  }
+  const coverBox = $('#spkCoverBox');
+  if (coverBox && state.current && coverBox.dataset.mid !== state.current.mid) {
+    coverBox.dataset.mid = state.current.mid;
+    coverBox.innerHTML = state.current.coverUrl ? `<img src="${escapeHTML(state.current.coverUrl)}" alt="">` : icon('Music2');
+  }
+  $$('.spkQueueItem').forEach((el) => {
+    el.classList.toggle('active', Number(el.dataset.qidx) === state.index);
+  });
+}
+
+qiguangMusic.subscribe((state) => {
+  if (state.playing && !lab.s.dev[speakerId] && !review && !tour) {
+    lab.s.dev[speakerId] = 1;
+    renderRoom();
+  }
+  renderMusicHud(state);
+  syncOpenSpeakerModal(state);
+});
+
 function device(i) {
   if (review) return toast('正在回看历史快照。退出回看后才能操作。');
   if (tour) return endTour(true);
+  activeModalDevice = i;
   const zone = zoneIds.findIndex((ids) => ids.includes(i));
   const siblings = zone >= 0 ? zoneIds[zone] : isAc(i) ? acIds : [];
   const dest = zone >= 0 ? [3, 8, 7, 2, 6, 4, 1, 9][zone] : i === 19 ? 7 : 3;
@@ -990,9 +1295,50 @@ function device(i) {
     u = acMode ? '°C' : '%';
   const curCct = lab.s.cct?.[i] ?? 4000;
   const curFan = lab.s.fan?.[i] ?? 0;
+  const ms = spkMode ? qiguangMusic.getState() : null;
+  const spkAuthLabel = !ms
+    ? ''
+    : ms.status.loggedIn
+      ? `QQ 音乐 · ${ms.status.profile?.nick || '已登录'}`
+      : ms.status.serviceAvailable === false
+        ? 'QQ 音乐服务未就绪'
+        : 'QQ 音乐未登录';
+  const spkPlayerHtml = spkMode
+    ? `<div class="spkPlayer">
+        <div class="spkHead">
+          <span class="spkAuthPill ${ms.status.loggedIn ? 'ok' : ''}">${icon('Music2')}<span>${escapeHTML(spkAuthLabel)}</span></span>
+          <button type="button" id="spkOpenAuth" class="spkAuthLink">${ms.status.loggedIn ? '账号管理' : '扫码登录 QQ 音乐'}</button>
+        </div>
+        <div class="spkNow">
+          <div id="spkCoverBox" class="spkCover" data-mid="${escapeHTML(ms.current?.mid || '')}">${ms.current?.coverUrl ? `<img src="${escapeHTML(ms.current.coverUrl)}" alt="">` : icon('Music2')}</div>
+          <div class="spkMeta">
+            <strong id="spkTrackTitle">${escapeHTML(ms.current ? ms.current.name + (ms.current.isPreview ? '（试听）' : '') : d ? '《窗边夜色》' : '客厅双 HomePod Mini')}</strong>
+            <small id="spkTrackSub">${escapeHTML(ms.current ? [ms.current.singerText, ms.current.album, ms.current.quality ? String(ms.current.quality).toUpperCase() : ''].filter(Boolean).join(' · ') : '支持 QQ 音乐搜歌点播与本地轻音乐《窗边夜色》')}</small>
+          </div>
+        </div>
+        ${ms.current ? `<div class="spkProgressRow"><span id="spkCurTime">${ms.currentTimeText}</span><input id="spkProgress" type="range" min="0" max="1000" value="${Math.round(ms.progress * 1000)}" aria-label="播放进度"><span id="spkDurTime">${ms.durationText}</span></div>` : ''}
+        <div class="spkTransport">
+          <button type="button" id="spkPrevBtn" ${ms.queue.length > 1 ? '' : 'disabled'}>上一首</button>
+          <button type="button" id="spkPlayBtn" class="spkMainBtn">${ms.current ? (ms.loading ? '缓冲中…' : ms.playing ? '暂停' : '播放') : d ? '暂停轻音乐' : '播放轻音乐'}</button>
+          <button type="button" id="spkNextBtn" ${ms.queue.length > 1 ? '' : 'disabled'}>下一首</button>
+          <button type="button" id="spkLoopBtn" aria-pressed="${ms.loopMode === 'one'}" title="切换单曲循环/列表循环">${ms.loopMode === 'one' ? '单曲循环' : '列表循环'}</button>
+          ${ms.current ? '<button type="button" id="spkStopBtn" title="停止 QQ 音乐">停止</button>' : ''}
+        </div>
+        <div class="slider" style="margin-top:2px"><div class="hdr"><h3>音乐音量</h3><span class="purple" id="spkVolVal">${Math.round(ms.volume * 100)}%</span></div><input id="spkVolSlider" type="range" min="0" max="100" value="${Math.round(ms.volume * 100)}" aria-label="音乐音量"></div>
+        <form id="spkSearchForm" class="spkSearchRow"><input id="spkSearchInput" type="search" maxlength="60" placeholder="输入歌名或歌手，立即在客厅播放…" autocomplete="off"><button type="submit">点播</button></form>
+        <div class="spkQuickPicks">
+          <button type="button" data-rec="toplist">热歌榜</button>
+          <button type="button" data-rec="daily">每日30首</button>
+          <button type="button" data-rec="liked">我喜欢</button>
+          <button type="button" data-rec="guess">猜你喜欢</button>
+        </div>
+        <p id="spkNotice" class="spkNotice" role="status" aria-live="polite">${escapeHTML(ms.lastError || '')}</p>
+        ${ms.queue.length ? `<div class="spkQueue" aria-label="当前播放队列">${ms.queue.slice(0, 12).map((tr, idx) => `<button type="button" class="spkQueueItem ${idx === ms.index ? 'active' : ''}" data-qidx="${idx}"><span>${idx + 1}. ${escapeHTML(tr.name)}</span><small>${escapeHTML(tr.singerText)}</small></button>`).join('')}</div>` : ''}
+      </div>`
+    : '';
   const extraDesc =
     spkMode
-      ? '<p>客厅沙发两侧双白色 HomePod Mini 立体声播放《窗边夜色》（本地合成键盘乐，开启后会发出声音）。</p>'
+      ? spkPlayerHtml
       : i === 18
         ? '<p class="fine" style="margin:6px 0 10px">环绕电视四边，开启后电视画面动态变幻，四周灯带与电视墙背光实时光追同步。</p>'
         : i === 19
@@ -1068,13 +1414,107 @@ function device(i) {
     };
   });
 
+  if (spkMode) {
+    $('#spkOpenAuth').onclick = () => {
+      modal.close();
+      residentUI.openSettings?.('auth');
+    };
+    $('#spkVolSlider').oninput = (e) => {
+      const pct = Number(e.target.value);
+      $('#spkVolVal').textContent = `${pct}%`;
+      qiguangMusic.setVolume(pct / 100);
+    };
+    if ($('#spkProgress')) {
+      $('#spkProgress').oninput = (e) => {
+        qiguangMusic.seek(Number(e.target.value) / 1000);
+      };
+    }
+    $('#spkPlayBtn').onclick = async () => {
+      unlock();
+      const st = qiguangMusic.getState();
+      if (st.current) {
+        if (st.playing) {
+          qiguangMusic.pause();
+          setSpeakerPowerImmediate(false);
+        } else {
+          const r = await qiguangMusic.resume();
+          if (r?.ok) setSpeakerPowerImmediate(true);
+        }
+      } else {
+        modal.close();
+        directSwitch(lab.s.dev[speakerId] ? '暂停音乐' : '播放轻音乐');
+      }
+    };
+    $('#spkPrevBtn').onclick = async () => {
+      const r = await qiguangMusic.prev();
+      if (r?.ok) setSpeakerPowerImmediate(true);
+      else if ($('#spkNotice')) $('#spkNotice').textContent = r?.error || '';
+    };
+    $('#spkNextBtn').onclick = async () => {
+      const r = await qiguangMusic.next();
+      if (r?.ok) setSpeakerPowerImmediate(true);
+      else if ($('#spkNotice')) $('#spkNotice').textContent = r?.error || '';
+    };
+    $('#spkLoopBtn').onclick = () => {
+      const nextMode = qiguangMusic.getState().loopMode === 'one' ? 'list' : 'one';
+      qiguangMusic.setLoopMode(nextMode);
+      $('#spkLoopBtn').setAttribute('aria-pressed', String(nextMode === 'one'));
+      $('#spkLoopBtn').textContent = nextMode === 'one' ? '单曲循环' : '列表循环';
+    };
+    if ($('#spkStopBtn')) {
+      $('#spkStopBtn').onclick = () => {
+        qiguangMusic.stop();
+        setSpeakerPowerImmediate(false);
+        device(speakerId);
+      };
+    }
+    $('#spkSearchForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const q = $('#spkSearchInput').value.trim();
+      if (!q) return;
+      unlock();
+      $('#spkNotice').textContent = `正在 QQ 音乐搜索「${q}」…`;
+      const r = await qiguangMusic.playQuery(q);
+      if (r?.ok) {
+        setSpeakerPowerImmediate(true);
+        device(speakerId);
+      } else {
+        $('#spkNotice').textContent = r?.error || '未能找到可播放曲目。';
+      }
+    };
+    $$('.spkQuickPicks button').forEach((btn) => {
+      btn.onclick = async () => {
+        unlock();
+        $('#spkNotice').textContent = `正在加载「${btn.textContent}」…`;
+        const r = await qiguangMusic.playRecommend(btn.dataset.rec);
+        if (r?.ok) {
+          setSpeakerPowerImmediate(true);
+          device(speakerId);
+        } else {
+          $('#spkNotice').textContent = r?.error || '加载失败。';
+        }
+      };
+    });
+    $$('.spkQueueItem').forEach((btn) => {
+      btn.onclick = async () => {
+        unlock();
+        const r = await qiguangMusic.playTrackAt(Number(btn.dataset.qidx), { allowSkip: false });
+        if (r?.ok) setSpeakerPowerImmediate(true);
+        else $('#spkNotice').textContent = r?.error || '该曲目暂不可播。';
+      };
+    });
+  }
+
   $('#apply').onclick = () => {
     const text = spkMode
       ? d
         ? '暂停音乐'
         : '播放轻音乐'
       : `${name}调到${$('#slider').value}${acMode ? '度' : '%'}`;
-    if (spkMode) unlock();
+    if (spkMode) {
+      unlock();
+      if (d && qiguangMusic.isExternalActive()) qiguangMusic.pause();
+    }
     modal.close();
     directSwitch(text);
   };
@@ -1112,6 +1552,7 @@ function examples() {
         ],
         ['窗帘', ['打开窗帘', '关闭主卧窗帘', '拉上客厅窗帘', '打开次卧窗帘', '打开所有窗帘', '查看窗帘状态']],
         ['空调与 HomePod 音乐', ['客厅空调调到26度', '打开次卧空调设成25度', '用 HomePod 播放音乐', '暂停音乐']],
+        ['QQ 音乐 AI 点歌', ['放一首周杰伦的晴天', '播放我的每日推荐', '放几首热歌榜的歌', '下一首', '把音乐音量调到60%', '现在放的是什么歌']],
         ['节日氛围', ['我想看看春节是什么样子', '预览圣诞节氛围', '看看中秋节是什么样', '取消节日预览']],
         ['只查看，不执行', ['看看哪些灯亮着', '主卧顶灯开了吗', '查看设备状态']],
         ['试探边界', ['别关客厅灯', '空调调到99度', '取消']],
@@ -1139,6 +1580,7 @@ $('#reset').onclick = () => {
   $('#clear').onclick = () => {
     assistant.dismiss();
     tts.stop();
+    qiguangMusic.stop();
     chatHistory.length = 0;
     discardTasks('已重置。');
     lab = machine();

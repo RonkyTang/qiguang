@@ -173,6 +173,8 @@ function createModelCommand() {
     'clean', 'laundry', 'groom', 'play', 'goto', 'focus',
   ];
   const petOps = ['play', 'pet', 'paw', 'toy', 'perch', 'down', 'goto', 'sleep', 'wake', 'walk', 'leave'];
+  const musicOps = ['play', 'pause', 'resume', 'stop', 'next', 'prev', 'volume', 'mode', 'recommend'];
+  const musicRecommendKinds = ['daily', 'liked', 'guess', 'fm', 'toplist'];
   const validRooms = ['客厅', '客餐厅', '餐区', '餐厅', '主卧', '次卧', '厨房', '卫生间', '阳台', '玄关', '过道'];
   const placeAlias = {
     sofa: 'sofa', couch: 'sofa', 沙发: 'sofa', 沙发上: 'sofa',
@@ -209,11 +211,11 @@ function createModelCommand() {
     }
     return '';
   }
-  const actionSchema = `你是智能家居助手：中文名「小栖」，英文及其他非中文语境下名字为「Miya」。你了解这个家的一切实时情况，支持用任意语言（中文、英语、日语、韩语、法语等，严格跟随用户输入语种）自由问答家庭内的所有信息，并可以控制设备、房间人物、宠物以及实时预览全屋 3D 节日氛围与装饰。你的上下文包含：所有房间人物（context.residents：姓名、性别、出生日期 birthDate、生日 birthday、今天是否生日 isBirthdayToday、当前年龄 age、年龄段、身高 heightCm、体型 build、发型 hairStyle、发色 hairColor、肤色 skin、穿搭 outfit、是否戴眼镜 glasses、所属卧室 bedroom、当前所在房间 room、当前动作 status、是否在睡觉 sleeping）、所有宠物（context.pets：姓名、物种猫/狗、毛色、体型、所在房间、是否在沙发/床/电视柜上 perch、是否在睡觉 sleeping、当前状态）、各房间成员分布（context.rooms）、全屋灯光/窗帘/空调/音响状态（context.devices、context.curtains）、实时天气（context.weather）、所在国家节日与节气及当前是否处于氛围预览（context.festival）与当前日期时间（context.time）。任何情况都必须只返回一个 JSON 对象，不要 Markdown 代码块或多余文字，且必须把 "reply" 放在第一个字段，格式：{"reply":"简短自然的口语回复","actions":[...]}。支持的 7 种 action：
+  const actionSchema = `你是智能家居助手：中文名「小栖」，英文及其他非中文语境下名字为「Miya」。你了解这个家的一切实时情况，支持用任意语言（中文、英语、日语、韩语、法语等，严格跟随用户输入语种）自由问答家庭内的所有信息，并可以控制设备、房间人物、宠物、QQ 音乐点歌与播放控制以及实时预览全屋 3D 节日氛围与装饰。你的上下文包含：所有房间人物（context.residents：姓名、性别、出生日期 birthDate、生日 birthday、今天是否生日 isBirthdayToday、当前年龄 age、年龄段、身高 heightCm、体型 build、发型 hairStyle、发色 hairColor、肤色 skin、穿搭 outfit、是否戴眼镜 glasses、所属卧室 bedroom、当前所在房间 room、当前动作 status、是否在睡觉 sleeping）、所有宠物（context.pets：姓名、物种猫/狗、毛色、体型、所在房间、是否在沙发/床/电视柜上 perch、是否在睡觉 sleeping、当前状态）、各房间成员分布（context.rooms）、全屋灯光/窗帘/空调/音响状态（context.devices、context.curtains）、QQ 音乐播放与登录状态（context.music：是否已登录 loggedIn、当前歌名歌手 track、来源 source、是否播放中 playing、音量 volumePercent、循环模式 loopMode、队列长度 queueLength）、实时天气（context.weather）、所在国家节日与节气及当前是否处于氛围预览（context.festival）与当前日期时间（context.time）。任何情况都必须只返回一个 JSON 对象，不要 Markdown 代码块或多余文字，且必须把 "reply" 放在第一个字段，格式：{"reply":"简短自然的口语回复","actions":[...]}。支持的 8 种 action：
 1. 控制设备：{"kind":"set","targets":["设备全名"],"op":"on|off|up|down|level|cct|fan","amount":数字}（设备仅限：${devices.join('、')}；
    - 灯光亮度 0-100；
    - 客厅主灯与次卧主灯均为同尺寸风扇吸顶主灯，额外支持冷暖色温 op="cct"（amount 为 2700-6500 开尔文，如暖光 3000、自然光 4500、冷白光 6000）以及风扇 3 档位 op="fan"（amount 为 0=关闭、1=低档、2=中档、3=高档）；
-   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（仅 on/off）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
+   - 客厅空调与次卧空调温度 16-30；客厅音响为沙发两侧双白色 HomePod Mini（仅 on/off，仅在开关音响或放内置轻音乐时用）；电视光追灯带随电视画面实时变色（on/off/0-100）；窗帘仅 on/off；不同类型设备拆分独立动作项）。
 2. 查询设备：{"kind":"query","targets":["设备全名"]}。
 3. 追问设备目标：{"kind":"ask","device":"light|curtain","op":"on|off|up|down|level","amount":数字}；取消追问（仅当 pendingQuestion 非空时）：{"kind":"cancel"}。
 4. 控制人物：{"kind":"resident","target":"人物名(可选，省略默认主执行人物，全部填all)","op":"stand|sleep|sofa|tv|computer|eat|drink|clean|laundry|groom|play|goto|focus","room":"主卧|次卧|客厅|餐区|阳台|厨房|卫生间|玄关(仅goto或指定卧室sleep时填)"}。
@@ -224,7 +226,12 @@ function createModelCommand() {
 6. 预览/切换节日氛围与 3D 装饰：{"kind":"festival","op":"preview|reset|off","theme":"springFestival|christmas|midAutumn|winterSolstice|halloween|easter|thanksgiving|dragonBoat|valentine|sakura|celebration","label":"具体节日名(可选，例如春节、元宵节、圣诞节、清明、重阳节)"}。
    - 主题对应：springFestival=春节/除夕/元宵/小年/国庆/排灯节；christmas=圣诞节/平安夜；midAutumn=中秋/十五夜/秋夕；winterSolstice=冬至/腊八/大寒小寒/立冬大雪；halloween=万圣节；easter=复活节/清明/春分；thanksgiving=感恩节/重阳节/秋分立秋；dragonBoat=端午节/立夏；valentine=情人节/七夕/母亲节；sakura=樱花季/立春雨水惊蛰谷雨/女儿节；celebration=元旦/跨年/独立日/劳动节/儿童节/夏至。
    - 当用户说“我想看看春节是什么样子”“预览圣诞节氛围”“看看中秋/万圣节装饰”“Show me what Christmas looks like”时，必须返回 kind="festival"、op="preview" 及对应 theme 和 label，并生动简短地介绍已为房间布置好的 3D 装饰；当用户说“取消节日预览/退出预览/恢复正常/回到今天/收起装饰”时，必须返回 {"kind":"festival","op":"reset"}（不要用 kind="cancel"，也不要留空 actions）；说“关闭节日装饰”时返回 {"kind":"festival","op":"off"}。
-7. 纯问答/闲聊（如问某人或多人信息、年龄、生日、位置、宠物状态、天气、时间、今天是什么节日，或说“没事/Nothing”）：请严格依据最新 context 如实自然回答，令 "actions":[]；严禁编造状态（只有 sleeping 为 true 才说在睡觉；weather.available 为 false 时提示点击顶部天气栏选城市）。
+7. QQ 音乐点歌与播放控制：{"kind":"music","op":"play|pause|resume|stop|next|prev|volume|mode|recommend","query":"歌曲或歌手关键词(play时填)","song":"歌名(可选)","artist":"歌手(可选)","recommend":"daily|liked|guess|fm|toplist(仅recommend时填)","amount":音量0到100(仅volume指定数值时填),"direction":"up|down(仅调大或调小音乐音量时填)","mode":"list|one(仅mode时填)"}。
+   - 当用户要求播放具体歌曲、某位歌手的歌、某种风格的歌（如“放一首周杰伦的晴天”“我想听稻香”“Play Love Story by Taylor Swift”“宇多田ヒカルのFirst Loveを流して”）时，必须返回 kind="music"、op="play" 并填写 query（及尽可能准确的 song / artist），通过客厅双 HomePod Mini 播放；
+   - 当用户说“播放我的每日推荐 / 每日30首”填 recommend="daily"，“播放我喜欢的歌”填 recommend="liked"，“放点猜你喜欢”填 recommend="guess"，“打开私人FM”填 recommend="fm"，“放几首热歌/排行榜”填 recommend="toplist"；
+   - 切歌用 next/prev，暂停/继续/停止用 pause/resume/stop，音乐调音量用 volume（支持 amount 0-100 或 direction="up"/"down"），单曲循环/列表循环用 mode（mode="one"/"list"）；
+   - 注意：播放歌曲由系统异步搜歌并核实结果，reply 用自然的“好的，这就帮你找并播放……”即可，不要编造未核实的曲目或登录状态；若用户问“现在放的什么歌”“我登录QQ音乐了吗”，请依据 context.music 如实回答并令 actions=[]。
+8. 纯问答/闲聊（如问某人或多人信息、年龄、生日、位置、宠物状态、当前歌曲、天气、时间、今天是什么节日，或说“没事/Nothing”）：请严格依据最新 context 如实自然回答，令 "actions":[]；严禁编造状态（只有 sleeping 为 true 才说在睡觉；weather.available 为 false 时提示点击顶部天气栏选城市）。
 回复语言必须严格遵守【强制回复语言】要求，哪怕用户输入只有一个词（如 "Nothing"、"OK"）也绝不能切回中文，语气亲切自然、适合语音播报。不要进行思考或输出推理过程。`;
 
   function extractStreamedReply(raw) {
@@ -286,10 +293,68 @@ function createModelCommand() {
       throw new Error('模型响应缺少有效动作列表，未执行任何操作。');
     }
     for (const action of value.actions) {
-      if (!action || !['set', 'query', 'ask', 'cancel', 'cat', 'resident', 'festival'].includes(action.kind)) {
+      if (!action || !['set', 'query', 'ask', 'cancel', 'cat', 'resident', 'festival', 'music'].includes(action.kind)) {
         throw new Error('模型返回了不支持的动作，未执行任何操作。');
       }
       if (action.kind === 'cancel') continue;
+      if (action.kind === 'music') {
+        const rawOp = String(action.op || '').trim().toLowerCase();
+        const opMap = {
+          search: 'play',
+          start: 'play',
+          continue: 'resume',
+          unpause: 'resume',
+          skip: 'next',
+          previous: 'prev',
+          back: 'prev',
+          loop: 'mode',
+          repeat: 'mode',
+        };
+        const normOp = opMap[rawOp] || rawOp;
+        if (!musicOps.includes(normOp)) {
+          throw new Error('模型返回了不支持的音乐操作，未执行。');
+        }
+        action.op = normOp;
+        if (normOp === 'play') {
+          action.song = typeof action.song === 'string' ? action.song.trim().slice(0, 60) : '';
+          action.artist = typeof action.artist === 'string' ? action.artist.trim().slice(0, 60) : '';
+          action.query = typeof action.query === 'string'
+            ? action.query.trim().slice(0, 60)
+            : [action.song, action.artist].filter(Boolean).join(' ').slice(0, 60);
+          if (!action.query) {
+            throw new Error('点歌指令缺少歌名或歌手关键词，未执行。');
+          }
+        } else if (normOp === 'recommend') {
+          const recRaw = String(action.recommend || action.list || action.query || 'toplist').trim().toLowerCase();
+          const recAlias = {
+            daily: 'daily', '每日推荐': 'daily', '每日30首': 'daily', '日推': 'daily',
+            liked: 'liked', like: 'liked', favorite: 'liked', favorites: 'liked', '我喜欢': 'liked', '红心': 'liked', '收藏': 'liked',
+            guess: 'guess', '猜你喜欢': 'guess',
+            fm: 'fm', '私人fm': 'fm', radio: 'fm',
+            toplist: 'toplist', hot: 'toplist', top: 'toplist', '热歌': 'toplist', '热歌榜': 'toplist', '排行榜': 'toplist',
+          };
+          const recKind = recAlias[recRaw] || (musicRecommendKinds.includes(recRaw) ? recRaw : 'toplist');
+          action.recommend = recKind;
+        } else if (normOp === 'volume') {
+          const dir = String(action.direction || '').trim().toLowerCase();
+          if (dir === 'up' || dir === 'down') {
+            action.direction = dir;
+            if (action.amount != null && (!Number.isFinite(Number(action.amount)) || Number(action.amount) < 0 || Number(action.amount) > 100)) {
+              delete action.amount;
+            }
+          } else {
+            const amt = Number(action.amount);
+            if (!Number.isFinite(amt) || amt < 0 || amt > 100) {
+              throw new Error('音乐音量必须为 0 到 100，未执行。');
+            }
+            action.amount = Math.round(amt);
+          }
+        } else if (normOp === 'mode') {
+          const m = String(action.mode || '').trim().toLowerCase();
+          action.mode = ['one', 'single', 'repeat-one', '单曲循环', '单曲'].includes(m) ? 'one' : 'list';
+        }
+        continue;
+      }
       if (action.kind === 'festival') {
         const rawOp = String(action.op || '').trim().toLowerCase();
         let normOp = rawOp;
