@@ -1181,6 +1181,7 @@ function renderMusicHud(state) {
   }
   hud.hidden = false;
   hud.classList.toggle('collapsed', !!state.collapsed);
+  hud.classList.toggle('playing', !!state.playing);
   const key = [
     state.current.mid,
     state.current.name,
@@ -1198,7 +1199,8 @@ function renderMusicHud(state) {
     : icon('Music2');
   const tagHtml = state.current.isPreview ? '<span class="mhTag">试听</span>' : '';
   if (state.collapsed) {
-    hud.innerHTML = `<button type="button" class="mhCoverBtn" data-mh="expand" title="展开正在播放：${escapeHTML(state.current.name)}">${coverHtml}</button><div class="mhBtns"><button type="button" data-mh="toggle" aria-label="${state.playing ? '暂停' : '播放'}" title="${state.playing ? '暂停' : '播放'}">${state.playing ? icon('Pause') : icon('Play')}</button><button type="button" data-mh="expand" aria-label="展开音乐条" title="展开音乐条">${icon('ChevronRight')}</button></div>`;
+    const toggleLabel = state.playing ? '暂停' : '播放';
+    hud.innerHTML = `<div class="mhCoverWrap"><button type="button" class="mhCoverBtn" data-mh="expand" title="展开正在播放：${escapeHTML(state.current.name)}">${coverHtml}</button><button type="button" class="mhCoverToggle" data-mh="toggle" aria-label="${toggleLabel}" title="${toggleLabel}">${state.playing ? icon('Pause') : icon('Play')}</button></div><div class="mhBtns"><button type="button" data-mh="expand" aria-label="展开音乐条" title="展开音乐条">${icon('ChevronRight')}</button></div>`;
     return;
   }
   hud.innerHTML = `<button type="button" class="mhCoverBtn" data-mh="open" title="打开客厅音响播放器">${coverHtml}</button><button type="button" class="mhInfo" data-mh="open" title="点击管理队列与音质"><span class="mhTitle"><span class="mhName">${escapeHTML(state.current.name)}</span>${tagHtml}</span><span class="mhSub">${escapeHTML(state.loading ? '正在缓冲…' : state.current.singerText)}</span></button><div class="mhBtns"><button type="button" data-mh="toggle" aria-label="${state.playing ? '暂停' : '播放'}" title="${state.playing ? '暂停' : '播放'}">${state.playing ? icon('Pause') : icon('Play')}</button>${state.queue.length > 1 ? `<button type="button" data-mh="next" aria-label="下一首" title="下一首">${icon('SkipForward')}</button>` : ''}<button type="button" data-mh="collapse" aria-label="收起播放条" title="收起播放条">${icon('ChevronLeft')}</button></div>`;

@@ -3456,11 +3456,69 @@ body:has(#musicHud:not([hidden])) #navReadout {
   height: 40px;
   border-radius: 50%;
 }
+.mhCoverWrap {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  align-self: center;
+}
+.mhCoverToggle {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #ffffff22;
+  background: #0d0e18cc;
+  color: #f4f1ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.mhCoverToggle .ico {
+  width: 13px;
+  height: 13px;
+}
 .mhCoverBtn img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+#musicHud.collapsed.playing .mhCoverBtn img {
+  animation: mhCoverSpin 12s linear infinite;
+}
+#musicHud.collapsed .mhCoverWrap:hover .mhCoverToggle,
+#musicHud.collapsed .mhCoverWrap:focus-within .mhCoverToggle {
+  opacity: 1;
+  pointer-events: auto;
+}
+#musicHud.collapsed .mhCoverWrap:hover .mhCoverBtn img,
+#musicHud.collapsed .mhCoverWrap:focus-within .mhCoverBtn img {
+  filter: brightness(0.62);
+}
+@keyframes mhCoverSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (hover: none) {
+  #musicHud.collapsed .mhCoverToggle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #musicHud.collapsed.playing .mhCoverBtn img {
+    animation: none;
+  }
 }
 .mhCoverBtn .ico {
   width: 17px;
@@ -25423,6 +25481,7 @@ function renderMusicHud(state) {
   }
   hud.hidden = false;
   hud.classList.toggle('collapsed', !!state.collapsed);
+  hud.classList.toggle('playing', !!state.playing);
   const key = [
     state.current.mid,
     state.current.name,
@@ -25440,7 +25499,8 @@ function renderMusicHud(state) {
     : icon('Music2');
   const tagHtml = state.current.isPreview ? '<span class="mhTag">试听</span>' : '';
   if (state.collapsed) {
-    hud.innerHTML = `<button type="button" class="mhCoverBtn" data-mh="expand" title="展开正在播放：${escapeHTML(state.current.name)}">${coverHtml}</button><div class="mhBtns"><button type="button" data-mh="toggle" aria-label="${state.playing ? '暂停' : '播放'}" title="${state.playing ? '暂停' : '播放'}">${state.playing ? icon('Pause') : icon('Play')}</button><button type="button" data-mh="expand" aria-label="展开音乐条" title="展开音乐条">${icon('ChevronRight')}</button></div>`;
+    const toggleLabel = state.playing ? '暂停' : '播放';
+    hud.innerHTML = `<div class="mhCoverWrap"><button type="button" class="mhCoverBtn" data-mh="expand" title="展开正在播放：${escapeHTML(state.current.name)}">${coverHtml}</button><button type="button" class="mhCoverToggle" data-mh="toggle" aria-label="${toggleLabel}" title="${toggleLabel}">${state.playing ? icon('Pause') : icon('Play')}</button></div><div class="mhBtns"><button type="button" data-mh="expand" aria-label="展开音乐条" title="展开音乐条">${icon('ChevronRight')}</button></div>`;
     return;
   }
   hud.innerHTML = `<button type="button" class="mhCoverBtn" data-mh="open" title="打开客厅音响播放器">${coverHtml}</button><button type="button" class="mhInfo" data-mh="open" title="点击管理队列与音质"><span class="mhTitle"><span class="mhName">${escapeHTML(state.current.name)}</span>${tagHtml}</span><span class="mhSub">${escapeHTML(state.loading ? '正在缓冲…' : state.current.singerText)}</span></button><div class="mhBtns"><button type="button" data-mh="toggle" aria-label="${state.playing ? '暂停' : '播放'}" title="${state.playing ? '暂停' : '播放'}">${state.playing ? icon('Pause') : icon('Play')}</button>${state.queue.length > 1 ? `<button type="button" data-mh="next" aria-label="下一首" title="下一首">${icon('SkipForward')}</button>` : ''}<button type="button" data-mh="collapse" aria-label="收起播放条" title="收起播放条">${icon('ChevronLeft')}</button></div>`;

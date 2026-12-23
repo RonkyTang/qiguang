@@ -3456,11 +3456,69 @@ body:has(#musicHud:not([hidden])) #navReadout {
   height: 40px;
   border-radius: 50%;
 }
+.mhCoverWrap {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  align-self: center;
+}
+.mhCoverToggle {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #ffffff22;
+  background: #0d0e18cc;
+  color: #f4f1ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.mhCoverToggle .ico {
+  width: 13px;
+  height: 13px;
+}
 .mhCoverBtn img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+#musicHud.collapsed.playing .mhCoverBtn img {
+  animation: mhCoverSpin 12s linear infinite;
+}
+#musicHud.collapsed .mhCoverWrap:hover .mhCoverToggle,
+#musicHud.collapsed .mhCoverWrap:focus-within .mhCoverToggle {
+  opacity: 1;
+  pointer-events: auto;
+}
+#musicHud.collapsed .mhCoverWrap:hover .mhCoverBtn img,
+#musicHud.collapsed .mhCoverWrap:focus-within .mhCoverBtn img {
+  filter: brightness(0.62);
+}
+@keyframes mhCoverSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (hover: none) {
+  #musicHud.collapsed .mhCoverToggle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #musicHud.collapsed.playing .mhCoverBtn img {
+    animation: none;
+  }
 }
 .mhCoverBtn .ico {
   width: 17px;
