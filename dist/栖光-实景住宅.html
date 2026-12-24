@@ -18059,7 +18059,9 @@ function createFestivalDecor(gl) {
 }
 
 // Procedural WebGL 2 3D smart-home fixtures:
-// - Dual identical 3D Fan Ceiling Lights (Living Room + Guest Bedroom) with live 2700K-6500K CCT & 3-speed spinning blades
+// - Dual identical 3D Retractable Transparent-Blade Fan Ceiling Lights (Living Room + Guest Bedroom)
+//   with ceiling canopy, slim downrod, tapered white motor bell, wide flat circular LED drum (2700K-6500K CCT),
+//   and 3 curved crystal-acrylic retractable fan blades that unfold & spin at 3 gears
 // - Recessed ceiling spotlights (Master bedhead/foot, Bathroom 3-point, Guest entry, Entryway, Dining, Hallway)
 // - Architectural LED strips (Living-Dining perimeter, Master headboard, Guest wardrobe under-AC, Entryway white cabinet, Bathroom under-mirror)
 // - Guest Bedroom central AC linear grille above wardrobe strip
@@ -18143,7 +18145,9 @@ function createSmartFixtures(gl) {
   let program, vao, vb, u;
   const { sin, cos, PI } = Math;
   const tau = PI * 2;
-  const fanAngles = { 2: 0.4, 6: 0.9 };
+  const fanAngles = { 2: 0.45, 6: 0.95 };
+  const fanDeploy = { 2: 0, 6: 0 };
+  const fanVel = { 2: 0, 6: 0 };
   let lastTime = 0;
 
   function compile(type, src) {
@@ -18162,15 +18166,17 @@ function createSmartFixtures(gl) {
       `layout(location=0) in vec3 p;
       layout(location=1) in vec3 color;
       layout(location=2) in float emissive;
+      layout(location=3) in float alpha;
       uniform vec3 origin,eyeV,rightV,upV;
       uniform vec2 shift;
       uniform float mirror;
       uniform bool indoors;
       out vec3 c;
-      out float glow;
+      out float glow,a;
       void main(){
         c=color;
         glow=emissive;
+        a=alpha;
         vec3 q=p;
         if(mirror==-1.)q.z=-q.z;
         if(mirror==-2.)q.y=15.8644-q.y;
@@ -18185,12 +18191,13 @@ function createSmartFixtures(gl) {
     compile(
       gl.FRAGMENT_SHADER,
       `in vec3 c;
-      in float glow;
+      in float glow,a;
       uniform float lightLevel;
       out vec4 outColor;
       void main(){
-        float shade=glow>.05 ? mix(mix(.42,1.,lightLevel),1.24,clamp(glow,0.,1.)) : mix(.48,1.02,lightLevel);
-        outColor=vec4(min(vec3(1.22),c*shade),1.);
+        float shade=glow>.05 ? mix(mix(.44,1.,lightLevel),1.24,clamp(glow,0.,1.)) : mix(.54,1.03,lightLevel);
+        vec3 rgb=min(vec3(1.22),c*shade);
+        outColor=vec4(rgb*a,a);
       }`,
     );
     gl.linkProgram(program);
@@ -18206,73 +18213,110 @@ function createSmartFixtures(gl) {
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 24);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 32, 24);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 32, 28);
     gl.bindVertexArray(null);
   }
   initGl();
 
-  // Reusable dynamic vertex array (resized if needed)
-  let cap = 28000 * 7;
-  let buf = new Float32Array(cap);
-  let ptr = 0;
+  // Two dynamic vertex streams: opaque geometry first, translucent acrylic blades second.
+  const STRIDE = 8;
+  let opCap = 32000 * STRIDE;
+  let opBuf = new Float32Array(opCap);
+  let opPtr = 0;
+  let trCap = 12000 * STRIDE;
+  let trBuf = new Float32Array(trCap);
+  let trPtr = 0;
 
-  function ensure(extraFloats) {
-    if (ptr + extraFloats <= cap) return;
-    while (ptr + extraFloats > cap) cap *= 2;
-    const next = new Float32Array(cap);
-    next.set(buf.subarray(0, ptr));
-    buf = next;
+  function ensureOp(extra) {
+    if (opPtr + extra <= opCap) return;
+    while (opPtr + extra > opCap) opCap *= 2;
+    const next = new Float32Array(opCap);
+    next.set(opBuf.subarray(0, opPtr));
+    opBuf = next;
+  }
+  function ensureTr(extra) {
+    if (trPtr + extra <= trCap) return;
+    while (trPtr + extra > trCap) trCap *= 2;
+    const next = new Float32Array(trCap);
+    next.set(trBuf.subarray(0, trPtr));
+    trBuf = next;
   }
 
-  function pushV(p, col, em = 0, shade = 1) {
-    buf[ptr++] = p[0];
-    buf[ptr++] = p[1];
-    buf[ptr++] = p[2];
-    buf[ptr++] = col[0] * shade;
-    buf[ptr++] = col[1] * shade;
-    buf[ptr++] = col[2] * shade;
-    buf[ptr++] = em;
+  function pushV(p, col, em = 0, shade = 1, alpha = 1) {
+    if (alpha < 0.995) {
+      trBuf[trPtr++] = p[0];
+      trBuf[trPtr++] = p[1];
+      trBuf[trPtr++] = p[2];
+      trBuf[trPtr++] = col[0] * shade;
+      trBuf[trPtr++] = col[1] * shade;
+      trBuf[trPtr++] = col[2] * shade;
+      trBuf[trPtr++] = em;
+      trBuf[trPtr++] = alpha;
+    } else {
+      opBuf[opPtr++] = p[0];
+      opBuf[opPtr++] = p[1];
+      opBuf[opPtr++] = p[2];
+      opBuf[opPtr++] = col[0] * shade;
+      opBuf[opPtr++] = col[1] * shade;
+      opBuf[opPtr++] = col[2] * shade;
+      opBuf[opPtr++] = em;
+      opBuf[opPtr++] = 1;
+    }
   }
-  function tri(a, b, c, col, em = 0, shade = 1) {
-    ensure(21);
-    pushV(a, col, em, shade);
-    pushV(b, col, em, shade);
-    pushV(c, col, em, shade);
+  function tri(a, b, c, col, em = 0, shade = 1, alpha = 1) {
+    if (alpha < 0.995) ensureTr(24);
+    else ensureOp(24);
+    pushV(a, col, em, shade, alpha);
+    pushV(b, col, em, shade, alpha);
+    pushV(c, col, em, shade, alpha);
   }
-  function quad(a, b, c, d, col, em = 0, shade = 1) {
-    tri(a, b, c, col, em, shade);
-    tri(a, c, d, col, em, shade);
+  function quad(a, b, c, d, col, em = 0, shade = 1, alpha = 1) {
+    tri(a, b, c, col, em, shade, alpha);
+    tri(a, c, d, col, em, shade, alpha);
   }
-  function box(cx, cy, cz, sx, sy, sz, col, em = 0) {
+  function box(cx, cy, cz, sx, sy, sz, col, em = 0, alpha = 1) {
     const x0 = cx - sx,
       x1 = cx + sx,
       y0 = cy - sy,
       y1 = cy + sy,
       z0 = cz - sz,
       z1 = cz + sz;
-    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col, em, 1.06);
-    quad([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], col, em, 0.72);
-    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col, em, 0.88);
-    quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], col, em, 0.82);
-    quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], col, em, 0.78);
-    quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], col, em, 0.94);
+    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], col, em, 1.06, alpha);
+    quad([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], col, em, 0.72, alpha);
+    quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], col, em, 0.88, alpha);
+    quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], col, em, 0.82, alpha);
+    quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], col, em, 0.78, alpha);
+    quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], col, em, 0.94, alpha);
   }
-  function cyl(cx, cy, z0, r0, z1, r1, col, em = 0, segs = 16, capBottom = false, capTop = false) {
+  function cyl(cx, cy, z0, r0, z1, r1, col, em = 0, segs = 16, capBottom = false, capTop = false, alpha = 1) {
     for (let i = 0; i < segs; i++) {
       const a0 = (tau * i) / segs,
         a1 = (tau * (i + 1)) / segs;
-      const sh = 0.78 + 0.24 * cos(a0 + 0.5);
+      const sh = 0.80 + 0.22 * cos(a0 + 0.5);
       const p0 = [cx + r0 * cos(a0), cy + r0 * sin(a0), z0];
       const p1 = [cx + r0 * cos(a1), cy + r0 * sin(a1), z0];
       const p2 = [cx + r1 * cos(a1), cy + r1 * sin(a1), z1];
       const p3 = [cx + r1 * cos(a0), cy + r1 * sin(a0), z1];
-      quad(p0, p1, p2, p3, col, em, sh);
-      if (capBottom) tri([cx, cy, z0], p1, p0, col, em, 0.86);
-      if (capTop) tri([cx, cy, z1], p3, p2, col, em, 1.04);
+      quad(p0, p1, p2, p3, col, em, sh, alpha);
+      if (capBottom) tri([cx, cy, z0], p1, p0, col, em, 0.90, alpha);
+      if (capTop) tri([cx, cy, z1], p3, p2, col, em, 1.04, alpha);
+    }
+  }
+  function annulus(cx, cy, z, rIn, rOut, col, em = 0, segs = 24, shade = 1, alpha = 1) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (tau * i) / segs,
+        a1 = (tau * (i + 1)) / segs;
+      const p0 = [cx + rIn * cos(a0), cy + rIn * sin(a0), z];
+      const p1 = [cx + rIn * cos(a1), cy + rIn * sin(a1), z];
+      const p2 = [cx + rOut * cos(a1), cy + rOut * sin(a1), z];
+      const p3 = [cx + rOut * cos(a0), cy + rOut * sin(a0), z];
+      quad(p0, p1, p2, p3, col, em, shade, alpha);
     }
   }
   function sphere(cx, cy, cz, rx, ry, rz, col, em = 0, segs = 16, rings = 10) {
@@ -18284,84 +18328,164 @@ function createSmartFixtures(gl) {
         const a0 = (tau * i) / segs,
           a1 = (tau * (i + 1)) / segs;
         const pt = (a, b) => [cx + rx * cos(b) * cos(a), cy + ry * cos(b) * sin(a), cz + rz * sin(b)];
-        quad(pt(a0, b0), pt(a1, b0), pt(a1, b1), pt(a0, b1), col, em, sh);
+        quad(pt(a0, b0), pt(a1, b0), pt(a1, b1), pt(a0, b1), col, em, sh, 1);
       }
     }
   }
 
   function spotlight(x, y, z, level, tint = [1.0, 0.90, 0.72]) {
     const p = Math.max(0, Math.min(1, level / 100));
-    // Dark recessed trim ring
     cyl(x, y, z - 0.018, 0.056, z + 0.008, 0.056, [0.22, 0.22, 0.25], 0, 12, false, false);
-    // Optical inner diffuser lens
     const lensCol = p > 0 ? [tint[0] * (0.35 + 0.65 * p), tint[1] * (0.35 + 0.65 * p), tint[2] * (0.35 + 0.65 * p)] : [0.46, 0.45, 0.43];
     cyl(x, y, z - 0.02, 0.04, z - 0.014, 0.04, lensCol, p > 0 ? 0.3 + 0.7 * p : 0, 12, true, false);
   }
 
-  function fanCeilingLight(cx, cy, z, level, cct, fanGear, spinAngle) {
+  // Retractable Invisible Transparent 3-Blade Ceiling Fan Light (matches real Yeelight/Mijia style photo):
+  // - White tapered ceiling canopy + slim downrod + white tapered motor bell
+  // - Wide flat circular matte-white LED drum with full-surface luminous circular bottom diffuser
+  // - 3 curved transparent crystal-acrylic blades with refractive dark-silver edge rims & clear hinge posts
+  //   that neatly fold above the lamp drum when off and smoothly swing outward while spinning when on.
+  function fanCeilingLight(cx, cy, ceilingZ, level, cct, fanGear, spinAngle, deploy) {
     const p = Math.max(0, Math.min(1, level / 100));
     const tint = cctToRgb(cct);
-    const frameCol = [0.95, 0.94, 0.92];
-    const litCol = p > 0 ? [tint[0] * (0.45 + 0.55 * p), tint[1] * (0.45 + 0.55 * p), tint[2] * (0.45 + 0.55 * p)] : [0.84, 0.83, 0.81];
-    const em = p > 0 ? 0.40 + 0.60 * p : 0;
-    // Open glowing LED halo ring (hollow center so the 4 spinning fan blades are clearly visible from BOTH overview and indoors!)
-    const segs = 24,
-      rOuter = 0.305,
-      rInner = 0.245,
-      zBot = z + 0.012,
-      zTop = z + 0.068;
-    for (let i = 0; i < segs; i++) {
-      const a0 = (tau * i) / segs,
-        a1 = (tau * (i + 1)) / segs;
-      const c0 = cos(a0), s0 = sin(a0), c1 = cos(a1), s1 = sin(a1);
-      const o0b = [cx + rOuter * c0, cy + rOuter * s0, zBot];
-      const o1b = [cx + rOuter * c1, cy + rOuter * s1, zBot];
-      const o0t = [cx + rOuter * c0, cy + rOuter * s0, zTop];
-      const o1t = [cx + rOuter * c1, cy + rOuter * s1, zTop];
-      const i0b = [cx + rInner * c0, cy + rInner * s0, zBot];
-      const i1b = [cx + rInner * c1, cy + rInner * s1, zBot];
-      const i0t = [cx + rInner * c0, cy + rInner * s0, zTop];
-      const i1t = [cx + rInner * c1, cy + rInner * s1, zTop];
-      // Outer white ring wall + glowing top/bottom/inner diffuser faces
-      quad(o0b, o1b, o1t, o0t, frameCol, 0, 0.92 + 0.1 * c0);
-      quad(i0b, i1b, o1b, o0b, litCol, em, 1.0);
-      quad(o0t, o1t, i1t, i0t, litCol, em * 0.85, 1.04);
-      quad(i0t, i1t, i1b, i0b, litCol, em * 0.9, 0.96);
-    }
-    // Central sleek white motor hub
-    cyl(cx, cy, z + 0.008, 0.072, z + 0.062, 0.078, [0.94, 0.94, 0.93], 0, 16, true, true);
-    // Fan gear status LED ring on hub when spinning
-    if (fanGear > 0) {
-      const fanDot = fanGear === 3 ? [0.38, 0.88, 1.0] : fanGear === 2 ? [0.52, 0.95, 0.82] : [0.76, 0.96, 0.86];
-      cyl(cx, cy, z + 0.002, 0.028, z + 0.066, 0.028, fanDot, 0.95, 12, true, true);
-    }
-    // 4 sleek curved fan blades visible right inside the open luminous ring
-    const bladeCol = fanGear > 0 ? [0.84, 0.90, 0.98] : [0.82, 0.81, 0.79];
-    const bz = z + 0.036;
-    for (let k = 0; k < 4; k++) {
-      const a = spinAngle + (k * PI) / 2;
-      const ca = cos(a),
-        sa = sin(a);
-      const tx = -sa,
-        ty = ca;
-      const rIn = 0.070,
-        rOut = 0.236;
-      const wIn = 0.026,
-        wOut = 0.052;
-      const p0 = [cx + ca * rIn - tx * wIn, cy + sa * rIn - ty * wIn, bz - 0.005];
-      const p1 = [cx + ca * rIn + tx * wIn, cy + sa * rIn + ty * wIn, bz + 0.005];
-      const p2 = [cx + ca * rOut + tx * wOut, cy + sa * rOut + ty * wOut, bz + 0.007];
-      const p3 = [cx + ca * rOut - tx * wOut, cy + sa * rOut - ty * wOut, bz - 0.007];
-      quad(p0, p1, p2, p3, bladeCol, fanGear > 0 ? 0.22 : 0, 1.0);
+    const matteWhite = [0.97, 0.97, 0.98];
+    const softWhite = [0.92, 0.93, 0.95];
+    const bezelShadow = [0.76, 0.78, 0.82];
+    const litCol = p > 0
+      ? [tint[0] * (0.48 + 0.52 * p), tint[1] * (0.48 + 0.52 * p), tint[2] * (0.48 + 0.52 * p)]
+      : [0.93, 0.94, 0.96];
+    const em = p > 0 ? 0.44 + 0.56 * p : 0.02;
+
+    // 1. Top white ceiling canopy (flush to ceilingZ = 2.75)
+    cyl(cx, cy, ceilingZ - 0.052, 0.072, ceilingZ + 0.004, 0.088, matteWhite, 0, 20, true, true);
+    cyl(cx, cy, ceilingZ - 0.058, 0.054, ceilingZ - 0.052, 0.072, softWhite, 0, 18, true, false);
+
+    // 2. Slim white downrod + lower collar
+    cyl(cx, cy, ceilingZ - 0.145, 0.013, ceilingZ - 0.055, 0.013, matteWhite, 0, 12, false, false);
+    cyl(cx, cy, ceilingZ - 0.148, 0.026, ceilingZ - 0.136, 0.020, softWhite, 0, 14, false, true);
+
+    // 3. White tapered motor bell housing + dark shadow rotor slit underneath
+    cyl(cx, cy, ceilingZ - 0.155, 0.068, ceilingZ - 0.144, 0.054, matteWhite, 0, 20, false, true);
+    cyl(cx, cy, ceilingZ - 0.222, 0.094, ceilingZ - 0.155, 0.068, matteWhite, 0, 22, false, false);
+    // Recessed dark mechanical shadow ring right between motor bell and lamp drum
+    cyl(cx, cy, ceilingZ - 0.232, 0.086, ceilingZ - 0.220, 0.088, [0.22, 0.23, 0.26], 0, 20, false, false);
+
+    // 4. Wide flat circular white LED light drum (r = 0.255, height = 0.068)
+    const drumTop = ceilingZ - 0.232;
+    const drumBot = ceilingZ - 0.300;
+    const rDrum = 0.255;
+    const rDiff = 0.239;
+    // Slight top bevel & top deck
+    cyl(cx, cy, drumTop - 0.006, rDrum, drumTop, rDrum - 0.005, matteWhite, 0, 32, false, true);
+    // Clean cylindrical outer matte-white wall
+    cyl(cx, cy, drumBot + 0.006, rDrum, drumTop - 0.006, rDrum, matteWhite, 0, 32, false, false);
+    // Slight bottom bevel lip + crisp bezel transition
+    cyl(cx, cy, drumBot, rDrum - 0.005, drumBot + 0.006, rDrum, softWhite, 0, 32, false, false);
+    annulus(cx, cy, drumBot, rDiff, rDrum - 0.005, bezelShadow, 0, 32, 0.92);
+    // Full circular luminous bottom LED diffuser (gently recessed 2mm for crisp rim look)
+    cyl(cx, cy, drumBot + 0.002, rDiff, drumBot + 0.005, rDiff, litCol, em, 32, true, false);
+
+    // 5. Three retractable curved transparent crystal-acrylic fan blades mounted above the LED drum
+    // Smoothly deploy from folded curl (deploy = 0) to wide centrifugal sweep (deploy = 1)
+    const d = Math.max(0, Math.min(1, deploy));
+    const pivotR = 0.146;
+    const bladeBaseZ = drumTop + 0.012;
+    // Folded: swept tightly along the circular top edge of the white drum; Deployed: sweeps outward to ~0.55m radius
+    const swingAngle = -1.48 * (1 - d) + 0.10 * d;
+    const bladeLen = 0.255 + 0.175 * d;
+    const steps = 9;
+
+    const glassCol = [0.88, 0.92, 0.97];
+    const glassHi = [0.98, 0.99, 1.0];
+    const edgeDark = [0.16, 0.19, 0.24];
+    const hingeCol = [0.84, 0.87, 0.92];
+
+    for (let k = 0; k < 3; k++) {
+      const mountA = spinAngle + (k * tau) / 3;
+      const px = cx + pivotR * cos(mountA);
+      const py = cy + pivotR * sin(mountA);
+
+      // Clear-chrome cylindrical pivot hinge mount on top of LED drum (visible in reference photo)
+      cyl(px, py, drumTop, 0.023, drumTop + 0.036, 0.021, hingeCol, 0, 12, false, true, 0.56);
+      cyl(px, py, drumTop + 0.002, 0.013, drumTop + 0.030, 0.013, [0.46, 0.49, 0.54], 0, 10, false, true, 0.72);
+
+      // Local blade frame rotated by (mountA + swingAngle)
+      const dirA = mountA + swingAngle;
+      const ux = cos(dirA),
+        uy = sin(dirA);
+      const vx = -uy,
+        vy = ux;
+
+      const leadPts = [];
+      const trailPts = [];
+      const leadTopPts = [];
+      const trailTopPts = [];
+      const thickness = 0.0065;
+
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        // Forward radial reach + graceful crescent sweep curve (matches the curved transparent acrylic paddle)
+        const along = 0.018 + bladeLen * t;
+        const sweep = -(0.048 * t * t + 0.022 * sin(t * PI)) * (1.28 - 0.35 * d);
+        // Width tapers smoothly from rounded root neck to wide curved paddle tip
+        const halfW = 0.024 + 0.056 * sin(Math.pow(t, 0.72) * PI * 0.86) + 0.014 * t * (1 - t * 0.45);
+        // Aerodynamic upward arch near root then gentle downward tip droop (clearly visible in photo side silhouette)
+        const zCenter = bladeBaseZ + 0.026 * sin(t * PI * 0.82) - 0.024 * t * t;
+        // Blade aerodynamic pitch twist (leading edge slightly higher than trailing edge)
+        const pitchDz = 0.014 * (0.4 + 0.6 * t);
+
+        const bx = px + ux * along + vx * sweep;
+        const by = py + uy * along + vy * sweep;
+
+        const lx = bx + vx * halfW;
+        const ly = by + vy * halfW;
+        const lz = zCenter + pitchDz;
+
+        const tx = bx - vx * halfW;
+        const ty = by - vy * halfW;
+        const tz = zCenter - pitchDz;
+
+        leadPts.push([lx, ly, lz - thickness * 0.5]);
+        trailPts.push([tx, ty, tz - thickness * 0.5]);
+        leadTopPts.push([lx, ly, lz + thickness * 0.5]);
+        trailTopPts.push([tx, ty, tz + thickness * 0.5]);
+      }
+
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) / steps;
+        // Clear crystal-acrylic blade top & bottom surfaces (subtle specular gradient)
+        const bodyAlpha = 0.22 + 0.08 * sin(t * PI);
+        const shimmer = 0.94 + 0.14 * cos(mountA + t * 2.1);
+        quad(leadTopPts[s], leadTopPts[s + 1], trailTopPts[s + 1], trailTopPts[s], glassCol, 0.06, shimmer, bodyAlpha);
+        quad(leadPts[s], trailPts[s], trailPts[s + 1], leadPts[s + 1], glassHi, 0.04, 0.92, bodyAlpha * 0.82);
+
+        // Refracted smoky-dark acrylic thickness edge along leading & trailing rims (iconic look in photo!)
+        quad(leadPts[s], leadPts[s + 1], leadTopPts[s + 1], leadTopPts[s], edgeDark, 0, 1.0, 0.76);
+        quad(trailPts[s], trailTopPts[s], trailTopPts[s + 1], trailPts[s + 1], edgeDark, 0, 0.92, 0.58);
+
+        // Subtle crisp white specular highlight strip hugging the leading rim
+        const inset = 0.14;
+        const hi0 = [
+          leadTopPts[s][0] + (trailTopPts[s][0] - leadTopPts[s][0]) * inset,
+          leadTopPts[s][1] + (trailTopPts[s][1] - leadTopPts[s][1]) * inset,
+          leadTopPts[s][2] + 0.0008,
+        ];
+        const hi1 = [
+          leadTopPts[s + 1][0] + (trailTopPts[s + 1][0] - leadTopPts[s + 1][0]) * inset,
+          leadTopPts[s + 1][1] + (trailTopPts[s + 1][1] - leadTopPts[s + 1][1]) * inset,
+          leadTopPts[s + 1][2] + 0.0008,
+        ];
+        quad(leadTopPts[s], leadTopPts[s + 1], hi1, hi0, glassHi, 0.18, 1.08, 0.44);
+      }
+
+      // Tip refractive edge cap
+      quad(leadPts[steps], trailPts[steps], trailTopPts[steps], leadTopPts[steps], edgeDark, 0, 1.0, 0.72);
     }
   }
 
   function homePodMini(x, y, z, playing, timeSec, phaseOffset = 0) {
-    // Subtle dark-grey base foot ring for crisp contact shadow on light tabletop
     cyl(x, y, z, 0.044, z + 0.010, 0.046, [0.46, 0.47, 0.50], 0, 16, true, false);
-    // Iconic white woven-mesh oblate sphere (clearly distinct silhouette)
     sphere(x, y, z + 0.056, 0.064, 0.064, 0.052, [0.97, 0.97, 0.99], 0.08, 18, 12);
-    // Thin chamfered top bezel ring + backlit glass touch surface
     cyl(x, y, z + 0.100, 0.040, z + 0.106, 0.038, [0.76, 0.77, 0.81], 0, 16, false, true);
     const pulse = 0.5 + 0.5 * sin(timeSec * 3.4 + phaseOffset);
     const topCol = playing
@@ -18374,24 +18498,29 @@ function createSmartFixtures(gl) {
   }
 
   function buildFrame(dev, cct, fan, showCeilings, indoors, tvActive, timeSec) {
-    ptr = 0;
+    opPtr = 0;
+    trPtr = 0;
     const dt = lastTime ? Math.min(0.08, Math.max(0, timeSec - lastTime)) : 0.016;
     lastTime = timeSec;
-    const gearSpeeds = [0, 3.8, 7.4, 11.8];
+    const gearSpeeds = [0, 4.2, 7.8, 12.2];
     for (const id of [2, 6]) {
       const g = fan?.[id] || 0;
-      if (g > 0) fanAngles[id] = (fanAngles[id] + dt * gearSpeeds[g]) % tau;
+      const targetVel = gearSpeeds[g] || 0;
+      const targetDeploy = g > 0 ? 1 : 0;
+      // Smooth spin-up / coast-down and graceful centrifugal blade unfold/retract
+      fanVel[id] += (targetVel - fanVel[id]) * Math.min(1, dt * (g > 0 ? 3.5 : 2.2));
+      if (Math.abs(fanVel[id]) < 0.02 && g === 0) fanVel[id] = 0;
+      fanAngles[id] = (fanAngles[id] + dt * fanVel[id]) % tau;
+      fanDeploy[id] += (targetDeploy - fanDeploy[id]) * Math.min(1, dt * (g > 0 ? 4.2 : 3.0));
+      if (Math.abs(fanDeploy[id] - targetDeploy) < 0.002) fanDeploy[id] = targetDeploy;
     }
 
     // 1. Ceiling fixtures
-    // Dual identical 3D Fan Ceiling Lights are shown in both indoors and overview (when ceilings toggle is on).
+    // Dual identical 3D Retractable Transparent-Blade Fan Ceiling Lights (Living Room + Guest Bedroom)
     if (showCeilings) {
-      fanCeilingLight(6.452, 3.176, 2.52, dev[6] || 0, cct?.[6] ?? 4000, fan?.[6] || 0, fanAngles[6]);
-      fanCeilingLight(1.318, 6.52, 2.52, dev[2] || 0, cct?.[2] ?? 4000, fan?.[2] || 0, fanAngles[2]);
+      fanCeilingLight(6.452, 3.176, 2.75, dev[6] || 0, cct?.[6] ?? 4000, fan?.[6] || 0, fanAngles[6], fanDeploy[6]);
+      fanCeilingLight(1.318, 6.52, 2.75, dev[2] || 0, cct?.[2] ?? 4000, fan?.[2] || 0, fanAngles[2], fanDeploy[2]);
     }
-    // Recessed ceiling spotlights & ceiling perimeter coves sit in the real ceiling slab:
-    // render their 3D housings in indoor views so they never float in midair above cutaway overview walls
-    // (their real-time room illumination in the main fragment shader still lights every room in overview!).
     if (indoors) {
       // Master Bedroom: bedhead top LED strip + 4 bedhead/bedfoot recessed spotlights
       const mStrip = (dev[1] || 0) / 100;
@@ -18429,7 +18558,6 @@ function createSmartFixtures(gl) {
     }
 
     // 2. Wall / Cabinet / Furniture fixtures (solidly mounted — visible in BOTH overview & indoors!)
-    // Guest Bedroom wardrobe-top LED strip + central AC linear vent directly above it (flush on wardrobe bulkhead x=2.05)
     const gStrip = (dev[14] || 0) / 100;
     box(2.045, 7.13, 2.38, 0.018, 0.75, 0.016, gStrip > 0 ? [1.0, 0.89, 0.70] : [0.56, 0.54, 0.50], gStrip > 0 ? 0.35 + 0.65 * gStrip : 0);
     box(2.05, 7.12, 2.55, 0.026, 0.60, 0.064, [0.16, 0.17, 0.20], 0);
@@ -18437,6 +18565,7 @@ function createSmartFixtures(gl) {
     if (dev[19] > 0) {
       box(2.026, 7.12, 2.585, 0.006, 0.40, 0.008, [0.46, 0.86, 1.0], 0.92);
     }
+
     // Bathroom under-mirror LED strip (镜底灯带)
     const mirrorStrip = (dev[9] || 0) / 100;
     box(
@@ -18475,7 +18604,6 @@ function createSmartFixtures(gl) {
       zMax = 1.98,
       tvX = 7.965;
     const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-    // Top & Bottom horizontal LED strips
     for (let i = 0; i < segsH; i++) {
       const t = (i + 0.5) / segsH;
       const cy = yMin + (yMax - yMin) * t;
@@ -18485,7 +18613,6 @@ function createSmartFixtures(gl) {
       box(tvX, cy, zMax + 0.016, 0.016, hy, 0.015, topC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
       box(tvX, cy, zMin - 0.016, 0.016, hy, 0.015, botC, ambOn > 0 ? 0.45 + 0.55 * ambOn : 0);
     }
-    // Left (north, yMin) & Right (south, yMax) vertical LED strips
     for (let i = 0; i < segsV; i++) {
       const t = (i + 0.5) / segsV;
       const cz = zMin + (zMax - zMin) * t;
@@ -18498,24 +18625,20 @@ function createSmartFixtures(gl) {
 
     // Dual White HomePod Mini speakers flanking both sides of the living room sofa (exact tabletop height z = 0.646)
     const musicOn = !!(dev[11] || 0);
-    // North-side minimalist matching pedestal table (z = 0..0.646, aligned with south side table)
     cyl(5.96, 1.72, 0.005, 0.115, 0.025, 0.115, [0.84, 0.74, 0.58], 0, 14, true, true);
     cyl(5.96, 1.72, 0.025, 0.022, 0.616, 0.022, [0.82, 0.72, 0.56], 0, 10, false, false);
     cyl(5.96, 1.72, 0.616, 0.132, 0.646, 0.132, [0.95, 0.94, 0.91], 0, 16, true, true);
-    // HomePod Mini #1 (North side of sofa) & HomePod Mini #2 (South side table clear east corner, beside tissue box)
     homePodMini(5.96, 1.72, 0.646, musicOn, timeSec, 0);
     homePodMini(6.00, 4.81, 0.646, musicOn, timeSec, 1.6);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
-    gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, ptr), gl.DYNAMIC_DRAW);
   }
 
   function draw(optics, mode, houseProgram, state) {
     const showCeilings = optics.inside || state.ceilings;
     buildFrame(state.dev, state.cct, state.fan, showCeilings, optics.inside, state.tvActive, state.timeSec);
-    if (!ptr) return;
+    if (!opPtr && !trPtr) return;
     gl.useProgram(program);
     gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     gl.disable(gl.CULL_FACE);
     gl.depthRange(0, 1);
     gl.uniform3fv(u.origin, optics.origin);
@@ -18526,7 +18649,21 @@ function createSmartFixtures(gl) {
     gl.uniform1i(u.indoors, optics.inside);
     gl.uniform1f(u.mirror, mode);
     gl.uniform1f(u.lightLevel, state.lightLevel);
-    gl.drawArrays(gl.TRIANGLES, 0, ptr / 7);
+
+    if (opPtr) {
+      gl.bufferData(gl.ARRAY_BUFFER, opBuf.subarray(0, opPtr), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, opPtr / STRIDE);
+    }
+    if (trPtr) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.bufferData(gl.ARRAY_BUFFER, trBuf.subarray(0, trPtr), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, trPtr / STRIDE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(null);
     gl.useProgram(houseProgram);
@@ -18842,7 +18979,7 @@ const orbitReady = (async function () {
     uniform vec2 shift; uniform vec4 furniture;
     uniform float power[11],sectionZ[7],heightLimit,mirror;
     uniform vec3 fanTint[2];
-    uniform bool indoors;
+    uniform bool indoors,hideFanBase;
     out vec3 c,p; flat out int mat;
     ${curtainVertex}
     vec3 linearize(vec3 v){return pow(v,vec3(1./.425));}
@@ -18877,6 +19014,9 @@ const orbitReady = (async function () {
           p.xy=mix(profile.zw,p.xy,sqrt(max(0.,1.-d*d)));
         }
         p.z=z;
+      }
+      if(hideFanBase && p.z>2.30 && (length(p.xy-vec2(6.452,3.176))<.255 || length(p.xy-vec2(1.318,6.52))<.245)){
+        gl_Position=vec4(2.,2.,2.,1.);return;
       }
       vec3 q=p;
       if(mirror==-1.)q.z=-q.z;
@@ -19085,6 +19225,7 @@ const orbitReady = (async function () {
         'sectionZ',
         'mirror',
         'indoors',
+        'hideFanBase',
         'origin',
         'frameSize',
         'reflected',
@@ -19996,10 +20137,12 @@ const orbitReady = (async function () {
       const cut = cap[i] ?? 4;
       gl.uniform1f(loc.alpha, alpha[i]);
       gl.uniform1f(loc.heightLimit, cut);
+      gl.uniform1i(loc.hideFanBase, i === 12 ? 1 : 0);
       // Restore one shared depth (4 - worldZ) / 5 for every cut height.
       // Uncut groups, all indoor views and reflections use the full [0, 1].
       gl.depthRange((4 - cut) / 5, 1);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, offset);
+      if (i === 12) gl.uniform1i(loc.hideFanBase, 0);
       // Inherit the North facade's exact cut plane, depth range and mirror.
       if (i === 2) drapes.draw(loc);
     }

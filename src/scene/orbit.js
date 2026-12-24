@@ -97,7 +97,7 @@ const orbitReady = (async function () {
     uniform vec2 shift; uniform vec4 furniture;
     uniform float power[11],sectionZ[7],heightLimit,mirror;
     uniform vec3 fanTint[2];
-    uniform bool indoors;
+    uniform bool indoors,hideFanBase;
     out vec3 c,p; flat out int mat;
     ${curtainVertex}
     vec3 linearize(vec3 v){return pow(v,vec3(1./.425));}
@@ -132,6 +132,9 @@ const orbitReady = (async function () {
           p.xy=mix(profile.zw,p.xy,sqrt(max(0.,1.-d*d)));
         }
         p.z=z;
+      }
+      if(hideFanBase && p.z>2.30 && (length(p.xy-vec2(6.452,3.176))<.255 || length(p.xy-vec2(1.318,6.52))<.245)){
+        gl_Position=vec4(2.,2.,2.,1.);return;
       }
       vec3 q=p;
       if(mirror==-1.)q.z=-q.z;
@@ -340,6 +343,7 @@ const orbitReady = (async function () {
         'sectionZ',
         'mirror',
         'indoors',
+        'hideFanBase',
         'origin',
         'frameSize',
         'reflected',
@@ -1251,10 +1255,12 @@ const orbitReady = (async function () {
       const cut = cap[i] ?? 4;
       gl.uniform1f(loc.alpha, alpha[i]);
       gl.uniform1f(loc.heightLimit, cut);
+      gl.uniform1i(loc.hideFanBase, i === 12 ? 1 : 0);
       // Restore one shared depth (4 - worldZ) / 5 for every cut height.
       // Uncut groups, all indoor views and reflections use the full [0, 1].
       gl.depthRange((4 - cut) / 5, 1);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, offset);
+      if (i === 12) gl.uniform1i(loc.hideFanBase, 0);
       // Inherit the North facade's exact cut plane, depth range and mirror.
       if (i === 2) drapes.draw(loc);
     }
