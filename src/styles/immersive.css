@@ -278,3 +278,14 @@ body:has(#rack:not([hidden])) #feed {margin-bottom:max(0px,calc(var(--rack-heigh
  #assistant {max-width:min(310px,calc(100vw - 100px))}
  #assistant:has(#listening:not([hidden])) #feed, #assistant:has(#form:not([hidden])) #form, #assistant #stream {margin-right:78px}
 }
+/* Embedded/tile GPUs (e.g. Mali-G610): skip expensive per-frame backdrop-filter blur over live WebGL */
+html.qiguang-lite-gpu, html.qiguang-lite-gpu * {
+ backdrop-filter:none !important;
+ -webkit-backdrop-filter:none !important;
+}
+html.qiguang-lite-gpu {
+ --glass:linear-gradient(120deg,#ffffff08,transparent 64%),#171824eb;
+}
+html.qiguang-lite-gpu body.three #orbitView {
+ filter:none;
+}

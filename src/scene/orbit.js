@@ -9,8 +9,15 @@ const orbitReady = (async function () {
     antialias: true,
     depth: true,
     premultipliedAlpha: true,
+    powerPreference: 'high-performance',
   });
   if (!gl || !window.DecompressionStream) return useStill();
+  const glDebugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const glRendererName = String(
+    glDebugInfo ? gl.getParameter(glDebugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+  );
+  const isEmbeddedGpu = /Mali-|PowerVR|VideoCore|Vivante|SwiftShader|llvmpipe/i.test(glRendererName);
+  if (isEmbeddedGpu) document.documentElement.classList.add('qiguang-lite-gpu');
   async function unpack(text) {
     const raw = atob(text),
       bytes = new Uint8Array(raw.length);
@@ -872,7 +879,9 @@ const orbitReady = (async function () {
     w = parseFloat(box.width);
     h = parseFloat(box.height);
     if (!w || !h) return;
-    dpr = Math.min(2.25, Math.max(1.55, devicePixelRatio), 2480 / w, 1960 / h);
+    dpr = isEmbeddedGpu
+      ? Math.min(1, devicePixelRatio, 1440 / w, 900 / h)
+      : Math.min(2.25, Math.max(1.55, devicePixelRatio), 2480 / w, 1960 / h);
     const width = Math.round(w * dpr),
       height = Math.round(h * dpr);
     if (cv.width !== width || cv.height !== height) {
@@ -928,6 +937,21 @@ const orbitReady = (async function () {
     precipitation = 0,
     ceilings = true,
     sideBuffer = null;
+  let dummyTex = null;
+  function initDummyTex() {
+    dummyTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, dummyTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, dummyTex);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  initDummyTex();
   let vertical = gl.createTexture();
   let shadowTex = gl.createTexture(),
     frame = gl.createFramebuffer(),
@@ -1297,7 +1321,10 @@ const orbitReady = (async function () {
     gl.uniform1f(loc.wallMode, wallMode);
     if (indoors) {
       setReflection();
-      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, dummyTex);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, dummyTex);
       gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
       gl.viewport(0, 0, ...sideBuffer);
       if (wallMode) {
@@ -1313,6 +1340,11 @@ const orbitReady = (async function () {
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.viewport(0, 0, cv.width, cv.height);
+    } else {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, dummyTex);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, dummyTex);
     }
     pass(1);
     const actPet = activePetEntry();
@@ -1817,6 +1849,7 @@ const orbitReady = (async function () {
     if (smartFixtures) smartFixtures.context();
     if (festivalDecor) festivalDecor.context();
     gl.bindVertexArray(null);gl.useProgram(loc.program);
+    initDummyTex();
     vertical = gl.createTexture();
     shadowTex = gl.createTexture();
     frame = gl.createFramebuffer();
